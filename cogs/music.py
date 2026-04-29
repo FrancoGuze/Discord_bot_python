@@ -1,6 +1,5 @@
 
 import asyncio
-import queue
 from discord.ext.commands.converter import UserConverter
 from discord.ui import View, Select
 from discord import Interaction, SelectOption
@@ -59,10 +58,16 @@ class Music(commands.Cog):
             "fragment_retries": 3,
             "http_headers": {
                 "User-Agent": "Mozilla/5.0"
-            }
+            },
+            "js_runtimes": {"node": {"path": "/usr/bin/node"}},
+            "cookiesfrombrowser": ("brave",),
         }
+
         self.playlist = [] # Aqui guardamos la lista de las canciones inmutables
         self.queue = [] # Y aqui la cola de reproduccion
+        self.current_index = 0
+
+        self.skip_active = True
 
         self.next_song_in_queue: NextSongInQueue | None = None
 
@@ -93,7 +98,11 @@ class Music(commands.Cog):
         print(f"Antes: {before.channel}")
         print(f"Después: {after.channel}")
 
-
+    """
+    
+    --------------------------------------------------          Auxiliar functions        --------------------------------------------------
+    
+    """
 ## Aux functions (Validate user in voice chat, bot in voice chat and move/add bot to voice chats)
     def is_user_in_vc(self,interaction:Interaction)->IsUserInVc:
         print("[IS_USER_IN_VC] Function init")
@@ -143,13 +152,20 @@ class Music(commands.Cog):
             await vc.disconnect()
 
 #
-##  REMAKE - Music player managment functions 
+    """
+    
+    --------------------------------------------------          Music Player managment functions        --------------------------------------------------
+    
+    """
 ## Usamos la url del audio para generar el track de audio para discord
     def get_audio_url(self,audio_url:str):
-        with yt_dlp.YoutubeDL(self.yt_single_opts) as ylp:
-            stream = ylp.extract_info(audio_url,download=False)
-            return stream.get("url")
-
+        try:
+            with yt_dlp.YoutubeDL(self.yt_single_opts) as ylp:
+                stream = ylp.extract_info(audio_url,download=False)
+                return stream.get("url")
+        except Exception as e:
+            print(f"[GET_AUDIO_URL/ERROR] Error log: {e}")
+            return None
     def get_audio_track(self, audio_url:str):
         if not audio_url.strip():
             print("[UTIL/GET_AUDIO_TRACK] audio_url is falsy")
@@ -172,58 +188,89 @@ class Music(commands.Cog):
         if not self.queue:
             print('[PLAY_NEXT] Queue is empty')
             return
-    
-        next_song: MusicData = self.queue.pop(0)
+        
+        # Definimos la cancion a reproducir
+        if self.current_index >=len(self.queue):
+            return
+        next_song: MusicData = self.queue[self.current_index]
+
         print(f'[PLAY_NEXT] Reproduciendo {next_song["title"]}')
-    
-        # 🔹 Usar preload si coincide
+
+        # En caso de tener precargada una url, la utilizamos y limpiamos el cache
         if (
             self.next_song_in_queue
             and self.next_song_in_queue["internal_id"] == next_song["internal_id"]
             and self.next_song_in_queue.get("audio_url")
         ):
+            # Usamos el valor guardado en cache
             audio_url = self.next_song_in_queue["audio_url"]
     
             # limpiar cache
             self.next_song_in_queue = None
+        
         else:
+            #En caso de no tener cache, simplemente ejecutamos la busqueda de la url. Usamos asyncio para delegar la ejecuccion a otro hilo y no frenar el flujo de la funcion
             audio_url = await asyncio.to_thread(self.get_audio_url, next_song["url"])
     
-        # 🔹 crear source
+
+        #Si no conseguimos la url del audio, simplemente pasamos a la siguiente cancion en la lista ejecutando de nuevo play_next y cortando este proceso actual  
+        if not audio_url:
+            print("[PLAY_NEXT] No audio_url, skip")
+            await self.play_next(vc)
+            return
+        
+
+        #Si todo salio bien y conseguimos el audio_url, creamos el track de audio para discord
         source = self.get_audio_track(audio_url)
     
-        # 🔹 fallback si falla el source
+        # Como antes, si falla a creacion del track de audio, re-ejecutamos play_next y cortamos el proceso actual 
         if not source:
             print("[PLAY_NEXT] Source inválido, saltando canción")
             await self.play_next(vc)
             return
     
-        # 🔹 PRELOAD del siguiente tema
-        if self.queue:
-            next_up = self.queue[0]
+        # Si todo sale bien hasta ahora, entonces se evalua si se puede tener un preload de la siguiente cancion
+        
+        if self.queue and self.current_index + 1 < len(self.queue):
+            print("[PLAY_NEXT] Comienzo If del preload")
+            next_up = self.queue[self.current_index +1]
             next_id = next_up["internal_id"]
-    
+            print(f"[PLAY_NEXT] Next_up: {next_up}")
+
             async def preload():
+                print("[PLAY_NEXT/PRELOAD] function init")
                 try:
                     url = await asyncio.to_thread(self.get_audio_url, next_up["url"])
     
                     # validar que sigue siendo el siguiente (evita race conditions)
-                    if self.queue and self.queue[0]["internal_id"] == next_id:
+                    if self.queue and self.current_index+1 < len(self.queue) and self.queue[self.current_index+1]["internal_id"] == next_id :
                         self.next_song_in_queue = {
                             "internal_id": next_id,
                             "audio_url": url
                         }
     
                 except Exception as e:
-                    print(f"[PRELOAD ERROR] {e}")
+                    print(f"[PLAY_NEXT/PRELOAD ERROR] {e}")
     
             asyncio.create_task(preload())
     
-        # 🔹 callback al terminar canción
+        # Funcion que se ejecuta cuando termina la cancion actual /  Recursividad controlada
         def play_after(error):
             if error:
                 print(f"[PLAY_AFTER/ERROR] Error log: {error}")
-    
+
+
+            #Manejar el cambio del indice si la flag lo permite
+
+            if self.skip_active:
+                self.current_index += 1
+            else:
+                self.skip_active = True
+
+            
+
+
+
             future = asyncio.run_coroutine_threadsafe(
                 self.play_next(vc),
                 self.bot.loop
@@ -234,13 +281,19 @@ class Music(commands.Cog):
             except Exception as e:
                 print(f"[PLAY_AFTER/ERROR] Error log: {e}")
     
-        # 🔹 reproducir audio
+        
+        
+        #Reproducir el audio track que se preparo arriba
         vc.play(
-            source,
-            after=play_after
-        )
-
-##Main Music Control functions
+                source,
+                after=play_after
+            )
+        
+    """
+    
+    --------------------------------------------------          Main Music Control functions        --------------------------------------------------
+    
+    """
     @app_commands.command(name="start_music_bot", description="Comienza a reproducir musica! La playlist debe tener canciones para funcionar")
     async def start_music(self,interaction:Interaction):
         if len(self.queue) == 0:
@@ -268,7 +321,7 @@ class Music(commands.Cog):
         if not vc:
             print("[PAUSE_RESUME_MUSIC] VoiceClient isnt active")
             await interaction.response.send_message("Parece que el bot no se encuentra activo o no hay musica en este momento",ephemeral=True)
-
+            return
 
         if vc.is_playing() and not vc.is_paused():
             vc.pause()
@@ -285,19 +338,54 @@ class Music(commands.Cog):
         print("[SKIP_MUSIC] Function init")
 
         vc:discord.VoiceClient | None = interaction.guild.voice_client
-
+        if self.current_index +1 > len(self.queue):
+            print("[SKIP_MUSIC] this is the last song")
+            await interaction.response.send_message("Parece que el bot no se encuentra activo o no hay musica en este momento",ephemeral=True)  
+            return
         if not vc or not vc.is_playing():
             print("[SKIP_MUSIC] VoiceClient isnt active")
             await interaction.response.send_message("Parece que el bot no se encuentra activo o no hay musica en este momento",ephemeral=True)
+            return
 
-        vc.stop()
+        if vc.is_playing() or vc.is_paused():
+            vc.stop()
 
-        await interaction.response.send_message("⏭️ Canción saltada")
+        await interaction.response.send_message("⏭️ Canción saltada",ephemeral=True)
+        await asyncio.sleep(0.1)
+
+    @app_commands.command(name="prev_music", description="Vuelve a cancion anterior!")
+    async def prev_music(self,interaction:Interaction):
+        vc:discord.VoiceClient | None = interaction.guild.voice_client
+
+        
+
+        if not vc or not vc.is_playing():
+            print("[PREV_MUSIC] VoiceClient isnt active")
+            await interaction.response.send_message("Parece que el bot no se encuentra activo o no hay musica en este momento",ephemeral=True)
+            return
+        if self.current_index <= 0:
+            print("[PREV_MUSIC] VoiceClient isnt active")
+            await interaction.response.send_message("Parece que no hay mas canciones antes",ephemeral=True)
+            return
+        if self.current_index > 0 and (vc.is_playing() or vc.is_paused()):
+            self.current_index -= 1
+            self.skip_active = False
+            vc.stop()
+            await interaction.response.send_message("⏮️ Cancion anterior",ephemeral=True)
+
+
+        
+   
+
 
     @app_commands.command(name="remove_music_bot", description="Quita al bot del chat de voz")
     async def remove_bot_from_vc(self,interaction:Interaction):
         vc = interaction.guild.voice_client
         await self.remove_bot(vc=vc)
+        self.queue = []
+        self.current_index =0
+        self.next_song_in_queue = None
+        await interaction.response.send_message("Se quito el bot del canal de voz")
 ## Playlist managment functions
     @app_commands.command(name="playlist",description="Ver la playlist actual")
     async def see_playlist(self, interaction:Interaction):
