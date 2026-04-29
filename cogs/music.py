@@ -236,7 +236,7 @@ class Music(commands.Cog):
     
         # 🔹 reproducir audio
         vc.play(
-            discord.PCMVolumeTransformer(source, volume=0.5),
+            source,
             after=play_after
         )
 
