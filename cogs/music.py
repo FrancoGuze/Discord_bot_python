@@ -1,5 +1,7 @@
 
 import asyncio
+from code import interact
+import random
 from discord.ext.commands.converter import UserConverter
 from discord.ui import View, Select
 from discord import Interaction, SelectOption
@@ -63,11 +65,12 @@ class Music(commands.Cog):
             "cookiesfrombrowser": ("brave",),
         }
 
-        self.playlist = [] # Aqui guardamos la lista de las canciones inmutables
+
+        self.main_queue = []
         self.queue = [] # Y aqui la cola de reproduccion
         self.current_index = 0
-
-        self.skip_active = True
+        self.loop = False
+        self.shuffle = False
 
         self.next_song_in_queue: NextSongInQueue | None = None
 
@@ -143,256 +146,34 @@ class Music(commands.Cog):
                 print(f"[ADD_TO_VOICECHAT/ERROR] Error log: {e}")
                 return vc
 ##Podemos mejorar esta funcion
-    async def remove_bot(self,vc: discord.VoiceClient | None=None): 
+    async def remove_bot(self,interaction:Interaction,vc: discord.VoiceClient | None=None): 
         if not vc:
             print("[REMOVE_BOT] VoiceClient Prop came as null")
-            return
-        else:
-            print("[REMOVE_BOT] VoiceClient found, bos is begin disconnected")
-            await vc.disconnect()
-
-#
-    """
-    
-    --------------------------------------------------          Music Player managment functions        --------------------------------------------------
-    
-    """
-## Usamos la url del audio para generar el track de audio para discord
-    def get_audio_url(self,audio_url:str):
-        try:
-            with yt_dlp.YoutubeDL(self.yt_single_opts) as ylp:
-                stream = ylp.extract_info(audio_url,download=False)
-                return stream.get("url")
-        except Exception as e:
-            print(f"[GET_AUDIO_URL/ERROR] Error log: {e}")
-            return None
-    def get_audio_track(self, audio_url:str):
-        if not audio_url.strip():
-            print("[UTIL/GET_AUDIO_TRACK] audio_url is falsy")
-            return None
-        source = discord.FFmpegOpusAudio(
-                    audio_url,
-                    before_options=(
-                        "-reconnect 1 "
-                        "-reconnect_streamed 1 "
-                        "-reconnect_delay_max 5"
-                    ),
-                    options="-vn -bufsize 64k"
-                                )
-        print(f"[UTIL/GET_AUDIO_TRACK] Source: {source}")
-        return source
-
-    async def play_next(self, vc: discord.VoiceClient):
-        print('[PLAY_NEXT] Function init')
-    
-        if not self.queue:
-            print('[PLAY_NEXT] Queue is empty')
-            return
-        
-        # Definimos la cancion a reproducir
-        if self.current_index >=len(self.queue):
-            return
-        next_song: MusicData = self.queue[self.current_index]
-
-        print(f'[PLAY_NEXT] Reproduciendo {next_song["title"]}')
-
-        # En caso de tener precargada una url, la utilizamos y limpiamos el cache
-        if (
-            self.next_song_in_queue
-            and self.next_song_in_queue["internal_id"] == next_song["internal_id"]
-            and self.next_song_in_queue.get("audio_url")
-        ):
-            # Usamos el valor guardado en cache
-            audio_url = self.next_song_in_queue["audio_url"]
-    
-            # limpiar cache
-            self.next_song_in_queue = None
-        
-        else:
-            #En caso de no tener cache, simplemente ejecutamos la busqueda de la url. Usamos asyncio para delegar la ejecuccion a otro hilo y no frenar el flujo de la funcion
-            audio_url = await asyncio.to_thread(self.get_audio_url, next_song["url"])
-    
-
-        #Si no conseguimos la url del audio, simplemente pasamos a la siguiente cancion en la lista ejecutando de nuevo play_next y cortando este proceso actual  
-        if not audio_url:
-            print("[PLAY_NEXT] No audio_url, skip")
-            await self.play_next(vc)
-            return
-        
-
-        #Si todo salio bien y conseguimos el audio_url, creamos el track de audio para discord
-        source = self.get_audio_track(audio_url)
-    
-        # Como antes, si falla a creacion del track de audio, re-ejecutamos play_next y cortamos el proceso actual 
-        if not source:
-            print("[PLAY_NEXT] Source inválido, saltando canción")
-            await self.play_next(vc)
-            return
-    
-        # Si todo sale bien hasta ahora, entonces se evalua si se puede tener un preload de la siguiente cancion
-        
-        if self.queue and self.current_index + 1 < len(self.queue):
-            print("[PLAY_NEXT] Comienzo If del preload")
-            next_up = self.queue[self.current_index +1]
-            next_id = next_up["internal_id"]
-            print(f"[PLAY_NEXT] Next_up: {next_up}")
-
-            async def preload():
-                print("[PLAY_NEXT/PRELOAD] function init")
-                try:
-                    url = await asyncio.to_thread(self.get_audio_url, next_up["url"])
-    
-                    # validar que sigue siendo el siguiente (evita race conditions)
-                    if self.queue and self.current_index+1 < len(self.queue) and self.queue[self.current_index+1]["internal_id"] == next_id :
-                        self.next_song_in_queue = {
-                            "internal_id": next_id,
-                            "audio_url": url
-                        }
-    
-                except Exception as e:
-                    print(f"[PLAY_NEXT/PRELOAD ERROR] {e}")
-    
-            asyncio.create_task(preload())
-    
-        # Funcion que se ejecuta cuando termina la cancion actual /  Recursividad controlada
-        def play_after(error):
-            if error:
-                print(f"[PLAY_AFTER/ERROR] Error log: {error}")
-
-
-            #Manejar el cambio del indice si la flag lo permite
-
-            if self.skip_active:
-                self.current_index += 1
+            vc = interaction.guild.voice_client
+            if not vc:
+                print("[REMOVE_BOT] VoiceClient from interaction came as falsy")
+                return
             else:
-                self.skip_active = True
-
-            
-
-
-
-            future = asyncio.run_coroutine_threadsafe(
-                self.play_next(vc),
-                self.bot.loop
-            )
-    
-            try:
-                future.result()
-            except Exception as e:
-                print(f"[PLAY_AFTER/ERROR] Error log: {e}")
-    
-        
-        
-        #Reproducir el audio track que se preparo arriba
-        vc.play(
-                source,
-                after=play_after
-            )
-        
-    """
-    
-    --------------------------------------------------          Main Music Control functions        --------------------------------------------------
-    
-    """
-    @app_commands.command(name="start_music_bot", description="Comienza a reproducir musica! La playlist debe tener canciones para funcionar")
-    async def start_music(self,interaction:Interaction):
-        if len(self.queue) == 0:
-            print("[CMD/START_MUSIC] queue is empty")
-            await interaction.response.send_message("La lista de reproduccion esta vacia")
+                print("[REMOVE_BOT] VoiceClient found from interaction prop, removing")
+                await vc.disconnect
+                return
+        else:
+            print("[REMOVE_BOT] VoiceClient found, bot is begin disconnected")
+            await vc.disconnect()
             return
 
-        user_connected = self.is_user_in_vc(interaction)
-        bot_connected = self.is_bot_in_vc(interaction)
-        print(user_connected, bot_connected)
-        if not user_connected["user_in_vc"]:
-            await interaction.response.send_message("Debes estar en un canal de voz")
-            return
-        
-        vc = interaction.guild.voice_client
-        vc = await self.add_move_bot(vc=vc,channel=user_connected["channel"])
-        await interaction.response.send_message(f"El bot se conecto al canal {user_connected['channel']}!", ephemeral=True)
-        await self.play_next(vc)
-
-    @app_commands.command(name="pause_resume_music",description="Pausa y reanuda la musica actual!")
-    async def pause_resume_music(self,interaction:Interaction):
-        print("[PAUSE_RESUME_MUSIC] Function init")
-
-        vc: discord.VoiceClient | None= interaction.guild.voice_client
-        if not vc:
-            print("[PAUSE_RESUME_MUSIC] VoiceClient isnt active")
-            await interaction.response.send_message("Parece que el bot no se encuentra activo o no hay musica en este momento",ephemeral=True)
-            return
-
-        if vc.is_playing() and not vc.is_paused():
-            vc.pause()
-            await interaction.response.send_message("Pausado!",ephemeral=True)
-            return
-
-        if not vc.is_playing() and vc.is_paused():
-            vc.resume()
-            await interaction.response.send_message("Reanudado!",ephemeral=True)
-            return
-            
-    @app_commands.command(name="skip_music", description="Saltar la cancion actual!")
-    async def skip_music(self,interaction:Interaction):
-        print("[SKIP_MUSIC] Function init")
-
-        vc:discord.VoiceClient | None = interaction.guild.voice_client
-        if self.current_index +1 > len(self.queue):
-            print("[SKIP_MUSIC] this is the last song")
-            await interaction.response.send_message("Parece que el bot no se encuentra activo o no hay musica en este momento",ephemeral=True)  
-            return
-        if not vc or not vc.is_playing():
-            print("[SKIP_MUSIC] VoiceClient isnt active")
-            await interaction.response.send_message("Parece que el bot no se encuentra activo o no hay musica en este momento",ephemeral=True)
-            return
-
-        if vc.is_playing() or vc.is_paused():
-            vc.stop()
-
-        await interaction.response.send_message("⏭️ Canción saltada",ephemeral=True)
-        await asyncio.sleep(0.1)
-
-    @app_commands.command(name="prev_music", description="Vuelve a cancion anterior!")
-    async def prev_music(self,interaction:Interaction):
-        vc:discord.VoiceClient | None = interaction.guild.voice_client
-
-        
-
-        if not vc or not vc.is_playing():
-            print("[PREV_MUSIC] VoiceClient isnt active")
-            await interaction.response.send_message("Parece que el bot no se encuentra activo o no hay musica en este momento",ephemeral=True)
-            return
-        if self.current_index <= 0:
-            print("[PREV_MUSIC] VoiceClient isnt active")
-            await interaction.response.send_message("Parece que no hay mas canciones antes",ephemeral=True)
-            return
-        if self.current_index > 0 and (vc.is_playing() or vc.is_paused()):
-            self.current_index -= 1
-            self.skip_active = False
-            vc.stop()
-            await interaction.response.send_message("⏮️ Cancion anterior",ephemeral=True)
-
-
-        
-   
-
-
-    @app_commands.command(name="remove_music_bot", description="Quita al bot del chat de voz")
-    async def remove_bot_from_vc(self,interaction:Interaction):
-        vc = interaction.guild.voice_client
-        await self.remove_bot(vc=vc)
-        self.queue = []
-        self.current_index =0
-        self.next_song_in_queue = None
-        await interaction.response.send_message("Se quito el bot del canal de voz")
 ## Playlist managment functions
     @app_commands.command(name="playlist",description="Ver la playlist actual")
     async def see_playlist(self, interaction:Interaction):
-        if not self.playlist or len(self.playlist) == 0:
+        print(f"[SEE_PLAYLIST] Queue: {self.queue}")
+        if not self.queue :
             await interaction.response.send_message(f"La playlist esta vacia. Usa el comando add_to_playlist para agregar canciones!")
         else:
-            await interaction.response.send_message("\n".join(f"{i}. {video['uploader']} - {video['title']}" for i, video in enumerate(self.playlist,start=1)))
+            msg = "\n".join(
+                f"{i}. {video['uploader']} - {video['title']}"
+                for i, video in enumerate(self.queue, start=1)
+            )
+            await interaction.response.send_message(msg)
 
     
     @app_commands.command(name="add_to_playlist",description="Ingresa un nombre y selecciona la opcion que prefieras")
@@ -400,7 +181,7 @@ class Music(commands.Cog):
         await interaction.response.defer()
         def search_yt(search:str):
             with yt_dlp.YoutubeDL(self.yt_multi_opts) as ylp:
-                return ylp.extract_info(f"ytsearch6:{search}",download=False)
+                return ylp.extract_info(f"ytsearch4:{search}",download=False)
         search_res = await asyncio.to_thread(search_yt, music)
         search_entries = [e for e in search_res.get("entries",[])if e]
         if not search_entries:
@@ -424,10 +205,327 @@ class Music(commands.Cog):
         if not music_data or not all(k in music_data for k in required):
             print('[ADD_TO_PLAYLIST/Error] Error con los datos de la cancion')
             print(f'[ADD_TO_PLAYLIST/Error] Error log: {music_data}')
-            return
+            return False
         else:
-            self.playlist.append(music_data)
-            self.queue.append(music_data)
+            
+            self.main_queue.append(music_data)
+            if self.shuffle:
+                pos = random.randint(self.current_index +1,len(self.queue))
+                self.queue.insert(pos,music_data)
+            else:
+                self.queue.append(music_data)
+            print(f"[ADD_TO_PLAYLIST] updated queue: {self.queue}")
+            return True
+
+
+    """
+
+    FUNCIONES AUXILIARES DEL BOT DE MUSICA
+
+    """
+        
+    def get_audio_url(self,audio_url:str)-> str|None:
+        try:
+            with yt_dlp.YoutubeDL(self.yt_single_opts) as ylp:
+                stream = ylp.extract_info(audio_url,download=False)
+                return stream.get("url")
+        except Exception as e:
+            print(f"[GET_AUDIO_URL/ERROR] Error log: {e}")
+            return None
+    
+
+    def get_audio_track(self, audio_url:str):
+        if not audio_url.strip():
+            print("[UTIL/GET_AUDIO_TRACK] audio_url is falsy")
+            return None
+        source = discord.FFmpegOpusAudio(
+                    audio_url,
+                    before_options=(
+                        "-reconnect 1 "
+                        "-reconnect_streamed 1 "
+                        "-reconnect_delay_max 5"
+                    ),
+                    options="-vn -bufsize 64k"
+                                )
+        print(f"[UTIL/GET_AUDIO_TRACK] Source: {source}")
+        return source
+
+    
+    async def preload(self,current_index:int):
+        print("[PRELOAD] Init")
+        if current_index + 1 < len(self.queue):
+            preload_song:MusicData = self.queue[current_index + 1]
+            preload_url = await asyncio.to_thread(self.get_audio_url,preload_song.get('url'))
+            self.next_song_in_queue = {"internal_id":preload_song.get("internal_id"),"url":preload_url}
+            print(f"[PRELOAD] Song url preload done. Result {self.next_song_in_queue}")
+        elif self.loop and current_index + 1 >= len(self.queue):
+            preload_song:MusicData = self.queue[0]
+            preload_url = await asyncio.to_thread(self.get_audio_url,preload_song.get('url'))
+            self.next_song_in_queue = {"internal_id":preload_song.get("internal_id"),"url":preload_url}
+            print(f"[PRELOAD] Song url preload done. Result {self.next_song_in_queue}")
+        return  
+
+    """
+
+    FUNCIONES AUXILIARES DEL BOT DE MUSICA
+
+    """
+
+    """
+    
+    CONTROL DEL BOT DE MUSICA
+    
+    """
+    
+
+    @app_commands.command(name="remove_music_bot", description="Quita al bot del chat de voz")
+    async def remove_bot_from_vc(self,interaction:Interaction):
+        vc = interaction.guild.voice_client
+        await self.remove_bot(vc=vc,interaction=interaction)
+        self.queue = []
+        self.current_index =0
+        self.next_song_in_queue = None
+        await interaction.response.send_message("Se quito el bot del canal de voz")
+
+    @app_commands.command(name="start_music")
+    async def start_music(self,interaction:Interaction):
+        print("[START_MUSIC] Init")
+        vc = interaction.guild.voice_client
+        bot_check = self.is_bot_in_vc(interaction)
+        user_check = self.is_user_in_vc(interaction)
+        
+        if not user_check['user_in_vc']:
+            await interaction.response.send_message("Tienes que estar dentro de un canal de voz para poder iniciar el bot")
+            return
+        if not vc and user_check["user_in_vc"] and not bot_check['bot_in_vc']:
+            vc = await self.add_move_bot(user_check["channel"])
+            await interaction.response.send_message(f"El bot entro al canal")
+
+        if vc:
+            await self.play_current(vc)
+            await interaction.response.send_message(f"Se movio el bot al canal")
+    
+    @app_commands.command(name='skip_song')
+    async def skip_song(self,interaction:Interaction):
+        print("[SKIP_SONG] Init")
+        await interaction.response.defer()
+
+        vc = interaction.guild.voice_client
+
+        bot_check = self.is_bot_in_vc(interaction)
+        user_check = self.is_user_in_vc(interaction)
+
+        if not user_check['user_in_vc']:
+                await interaction.followup.send("Tienes que estar dentro de un canal de voz para poder controlar el bot")
+                return
+        if (vc 
+            and bot_check['bot_in_vc']
+            and user_check['channel'].id == bot_check["channel"].id):
+
+            await self.play_next(vc)
+
+            await interaction.followup.send(f"Se avanzo en la lista")
+        else:            
+            await interaction.followup.send(f"Parece que hubo un error al avanar de cancion!")
+
+    @app_commands.command(name='prev_song')
+    async def prev_song(self,interaction:Interaction):
+        print("[PREV_SONG] Init")
+        await interaction.response.defer()
+
+        vc = interaction.guild.voice_client
+
+        bot_check = self.is_bot_in_vc(interaction)
+        user_check = self.is_user_in_vc(interaction)
+        
+        if not user_check['user_in_vc']:
+                await interaction.followup.send("Tienes que estar dentro de un canal de voz para poder controlar el bot")
+                return
+        if (vc 
+            and bot_check['bot_in_vc'] 
+            and user_check['channel'].id == bot_check["channel"].id):
+            await self.play_prev(vc)
+           
+            await interaction.followup.send(f"Se retrocedio en la lista")
+        else:
+            await interaction.followup.send(f"Parece que hubo un error al retroceder de cancion!")
+    
+    @app_commands.command(name="loop_queue",description="Activa el loop de la cola de reproduccion usando com parametro 'true', 'si' o '1'.")
+    async def alternate_loop(self,interaction:Interaction, set_loop_state:str):
+        print("[ALTERNATE_LOOP] Init")
+        activate_opts = ['true','si','1']
+        if activate_opts.__contains__(set_loop_state.lower()):
+            self.loop = True
+            print(f"[ALTERNATE_LOOP] loop status: {self.loop}")
+            await interaction.response.send_message("Se activo el bucle!")
+        else:
+            self.loop = False
+            print(f"[ALTERNATE_LOOP] loop status: {self.loop}")
+            await interaction.response.send_message("Se desactivo el bucle!")
+    
+    @app_commands.command(name="shuffle_queue",description="Activa esta funcion para activar el modo aleatorio usando com parametro 'true', 'si' o '1'. ")
+    async def alternate_shuffle(self,interaction:Interaction,set_shuffle_state:str):
+        print("[ALTERNATE_SHUFFLE] Init")
+        activate_opts = ['true','si','1']
+        if activate_opts.__contains__(set_shuffle_state.lower()):
+            self.shuffle = True
+            print(f"[ALTERNATE_SHUFFLE] shuffle status: {self.loop}")
+            self.shuffle_queue(True)
+            await interaction.response.send_message("Se activo el modo aleatorio!")
+            
+        else:
+            self.shuffle = False
+            print(f"[ALTERNATE_SHUFFLE] shuffle status: {self.loop}")
+            self.shuffle_queue(False)
+            await interaction.response.send_message("Se desactivo el modo aleatorio!")
+            
+
+
+
+    @app_commands.command(name="pause_resume_song")
+    async def alternate_song(self, interaction:Interaction):
+        print("[ALTERNATE_SONG] Init")
+        vc = interaction.guild.voice_client
+        bot_check = self.is_bot_in_vc(interaction)
+        user_check = self.is_user_in_vc(interaction)
+
+        if not user_check['user_in_vc']:
+            await interaction.response.send_message("Tienes que estar dentro de un canal de voz para poder controlar el bot")
+            return
+        if not vc and user_check["user_in_vc"] and not bot_check['bot_in_vc']:
+            await interaction.response.send_message(f"Parece que el bot no esta activo...")
+
+        if vc and user_check['user_in_vc']: 
+            result = self.pause_resume_song(vc)
+            await interaction.response.send_message(f"Cancion {result}")
+
+    async def play_current(self,vc:discord.VoiceClient):
+        
+        if not self.queue:
+            print("[PLAY_CURRENT] Empty queue")
+            return
+            
+        if self.current_index >= len(self.queue):
+            print("[PLAY_CURRENT] End of queue")
+            if self.loop:
+                self.current_index = 0
+            else:
+                return
+           
+        print(f"[PLAY_CURRENT] current_index={self.current_index}")
+
+        current_song:MusicData = self.queue[self.current_index]
+        if not current_song.get('url'):
+            print("[PLAY_CURRENT] Couldn't get the song url")
+            await self.play_next(vc)
+            return
+
+        if (self.next_song_in_queue and
+            self.next_song_in_queue['internal_id'] == current_song["internal_id"] 
+            and self.next_song_in_queue.get("url")):
+            print("[PLAY_CURRENT] Se encontro data en cache!")
+            audio_url = self.next_song_in_queue.get("url")
+            self.next_song_in_queue = None
+        else:
+            print("[PLAY_CURRENT] No habia data en cache, siguiendo flujo normal")
+            audio_url = await asyncio.to_thread(self.get_audio_url,current_song.get("url"))
+
+        if not audio_url:
+            print("[PLAY_CURRENT] The value of audio_url is falsy")
+            await self.play_next(vc) 
+            return
+
+        source = self.get_audio_track(audio_url)
+
+        if not source:
+            print("[PLAY_CURRENT] The value of source is falsy")
+            await self.play_next(vc)
+            return
+
+        ## Llamamos al preload para cargar el stream de audio de la siguiente cancion y guardarlo en estado
+        asyncio.create_task(self.preload(self.current_index))
+
+        def after(error):
+            if error:
+                print(f"[PLAY_CURRENT/AFTER/ERROR] Error log: {error}")
+                return
+            future = asyncio.run_coroutine_threadsafe(self._after_play(vc),self.bot.loop)
+
+            try:
+                future.result()
+            except Exception as e:
+                print(f"[PLAY_CURRENT/AFTER/ERROR] Error log: {e} ")
+                return
+        if vc.is_playing() or vc.is_paused():
+            vc.stop()
+
+        vc.play(source,after=after)
+
+    async def _after_play(self,vc:discord.VoiceClient):
+        print("[AFTER_PLAY] Init")
+        print(f"[AFTER_PLAY] CurrentIndex {self.current_index}")
+
+        if not vc or not vc.is_connected():
+            print("[AFTER_PLAY] VC not connected, aborting")
+            return
+         # loop
+        if self.current_index >= len(self.queue):
+            
+            if self.loop and self.queue:
+                self.current_index = 0
+            else:
+                print("[AFTER_PLAY] End of queue")
+                return
+        self.current_index += 1
+        await self.play_current(vc)
+    
+    async def play_next(self,vc:discord.VoiceClient):
+        print(f"[PLAY_NEXT] Init")
+        
+        if not vc:
+            return
+
+        if vc.is_playing() or vc.is_paused():
+            vc.stop()
+        
+        print(f"[PLAY_NEXT] index={self.current_index}, queue_length={len(self.queue)}")
+
+    async def play_prev(self,vc:discord.VoiceClient):
+        print(f"[PLAY_PREV] Init")
+         
+        self.current_index = max(self.current_index -2, -1)
+        print(f"[PLAY_PREV] index={self.current_index}, queue_length={len(self.queue)}")
+
+        if vc.is_playing() or vc.is_paused():
+            vc.stop()
+        
+    def pause_resume_song(self,vc:discord.VoiceClient):
+        print("[PAUSE_RESUME_SONG] Init")
+        if not vc:
+            print("[PAUSE_RESUME_SONG] VC not found")
+            return
+        if not vc.is_connected():
+            print("[PAUSE_RESUME_SONG] VC isnt connected?")
+        if vc.is_playing():
+            vc.pause()
+            return "pausada"
+        if vc.is_paused():
+            vc.resume()
+            return "reanudada"
+
+    def shuffle_queue(self,do_shuffle:bool):
+        if not self.queue:
+            print(f"[SHUFFLE_QUEUE] Queue is falsy")
+            return
+        if self.queue and do_shuffle:
+            self.queue = random.sample(self.main_queue,len(self.main_queue))
+            self.current_index = 0
+        if self.queue and not do_shuffle:
+            self.queue = self.main_queue.copy()
+            self.current_index = 0
+            
+
+
 
 
 # Clase del componente select. Se le pasa de la cual se encarga de renderizar. 
@@ -453,15 +551,16 @@ class MusicSelect(Select):
         )
 
 
-    # Esta funcion se ejecuta cuando el usuario elige una opcion. AL elegir la opcion, devuelve una respuesta
+    # Esta funcion se ejecuta cuando el usuario elige una opcion o cuando se acaba el tiempo. Al elegir la opcion, devuelve una respuesta
     async def callback(self, interaction: Interaction):
         index = int(self.values[0])
         selected = self.search_list[index]
         print(selected)
-        await self.cog.add_to_playlist(selected)
-        await interaction.response.send_message(
-            f"**{selected['title']}** fue agregada a la playlist"
-        )
+        success = await self.cog.add_to_playlist(selected)
+        if not success: 
+            await interaction.response.send_message("Hubo un problema al agregar la cancion en la playlist...")
+        else:
+            await interaction.response.send_message(f"**{selected['title']}** fue agregada a la playlist")
 
 
 # Contenedor principal de la UI de este cog. Dentro de el va el select creado previamente
@@ -475,78 +574,3 @@ async def setup(bot: commands.Bot):
     print("Music cog setup")
     await bot.add_cog(Music(bot))
 
-
-      # async def fruit_autocomplete(self, interaction: Interaction, current: str):
-    #     return [
-    #         app_commands.Choice(name=f, value=f)
-    #         for f in self.fruits
-    #         if current.lower() in f.lower()
-    #     ]
-
-    # # Esta función se ejecuta mientras el usuario escribe     
-    # @app_commands.command(name="test")
-    # @app_commands.autocomplete(fruit=fruit_autocomplete)
-    # async def autocomplete_test(self, interaction: Interaction, fruit: str):
-    #     await interaction.response.send_message(fruit)
-    
-    #  Music player managment functions
-        
-    # @app_commands.command(name="music_test", description="Music cog test function")
-    # async def music_test_fn(self,interaction:Interaction):
-    #     print(f"[MUSIC_TEST_FN] Function start")
-    #     #Revisamos primero si el usuario no se encuentra en un chat de voz 
-    #     if not interaction.user.voice:
-    #         print("DEFINITIVAMENTE el user no esta en el chat de voz")
-    #         await interaction.response.send_message("No puedes ejecutar esta funcion si no estas en un chat de voz...",ephemeral=True)
-    #         return
-    #     # Guardamos en variables el canal de voz del usuario, y el estado acual del voice client
-    #     channel = interaction.user.voice.channel
-    #     vc = interaction.guild.voice_client
-    #     print(f"[MUSIC_TEST_FN] Channel {channel}")
-    #     print(f"[MUSIC_TEST_FN] Voice Client {vc}")
-    #     # En caso de que el voice client exista, lo movemos al canal donde esta el usuario, y en caso contrario, lo creamos usando el channel.connect() (Esto lo crea por debajo automaticamente)
-    #     if vc:
-    #         await vc.move_to(channel)
-    #     else:
-    #         await channel.connect()
-            
-    #     await interaction.response.send_message(f"Bot conectado a {channel.name}") #\n{ interaction.user.voice.channel}
-
-    # @app_commands.command(name="start_music", description="Comienza a escuchar musica! Este comando agrega al bot si la playlist tiene canciones")
-    # async def start_music(self,interaction:Interaction):
-
-    #     vc:discord.VoiceClient | None = interaction.guild.voice_client
-
-    #     # def play_track(vc,audio_url):
-    #     #     print(f"[PLAY_TRACK] URL: {audio_url[:80]}...")  # primeros 80 chars
-
-    #     #     if vc.is_playing():
-    #     #         vc.stop()
-
-    #     #     source = discord.FFmpegPCMAudio(
-    #     #         audio_url,
-    #     #         before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -headers 'User-Agent: Mozilla/5.0'",
-    #     #         options="-vn"
-    #     #     )
-    #     #     vc.play(discord.PCMVolumeTransformer(source, volume=0.5))
-    #     user_in_vc = self.is_user_in_vc(interaction=interaction,vc=vc)
-    #     print(f'The bot is active? {user_in_vc}')
-    #     if not vc:
-    #         print("No hay voice client")
-    #         if not interaction.user.voice:
-    #             print(f"{interaction.user.name} no se encuentra en un chat de voz")
-    #             await interaction.response.send_message("Es necesario que estes dentro de un **canal de voz** para ejecutar este comando")
-    #             return
-    #         elif interaction.user.voice:
-    #             channel= interaction.user.voice.channel
-
-    #             await channel.connect()
-    #             await interaction.response.send_message(f"Se agrego el bot al canal {channel.name}")
-    #             vc:discord.VoiceClient | None = interaction.guild.voice_client
-    #     if not self.playlist:
-    #         await interaction.response.send_message("La playlist está vacía")
-    #         return
-    #     else:
-    #         print("entro en el else")
-    #         # play_track(self.playlist[0]['stream_url'])
-    
