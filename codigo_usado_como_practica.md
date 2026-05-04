@@ -1,3 +1,24 @@
+# await self.bot.change_presence(activity=discord.Game("Online perro"))
+    
+    
+    # Este de aca es un comando que utiliza el prefijo, no un slash_command
+    # @commands.command()
+    # async def hello_roulette(self,user_input:str):
+    #     """ Spin the roulette! """
+    #     print(f"The user wants to spin these elements: {user_input}")
+
+
+
+    # @app_commands.command(
+    # name="slash_test",
+    # description="Comando de prueba")
+    # @app_commands.describe(user_input="Texto para probar el comando")
+    # async def slash_test(self,interaction:Interaction, user_input:str):
+    #     print("[COMAND] slash_test executed")
+    #     if user_input == "":
+    #         await interaction.response.send_message("Hola! Parece que no pasate ningun parametro...")
+    #     else:
+    #         await interaction.response.send_message(f"Hola! Te devuelvo los parametros que pasaste: {user_input} y el guild_id: {interaction.guild.id}")
 
       # async def fruit_autocomplete(self, interaction: Interaction, current: str):
     #     return [
@@ -303,3 +324,22 @@
                 source,
                 after=play_after
             )
+
+        
+#class Button(discord.ui.Button):
+#    def __init__(self,cog:Music,label:str,style:discord.ButtonStyle=discord.ButtonStyle.gray,row=None):
+#        self.cog = cog
+#        
+#        super().__init__(label=label,style=style,row=row)
+#
+#    async def callback(self,interaction:Interaction):
+#        print("[Button UI] Callback")
+
+        
+# Contenedor principal de la UI de este cog. Dentro de el va el select creado previamente. Este le pasa a los componentes UI los objetos necesarios, como el cog para acceder a los 
+# metodos principales y en este caso, search_list, para que pueda renderizar los resultados obtenidos en el cog
+#class MusicView(View):
+#    def __init__(self, search_list, cog):
+#        super().__init__(timeout=60)
+#        self.add_item(MusicSelect(search_list, cog))
+#        self.add_item(Button(style=discord.ButtonStyle.danger,label="Hola mundo",cog=cog))

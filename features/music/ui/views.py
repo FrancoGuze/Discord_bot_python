@@ -1,0 +1,22 @@
+from __future__ import annotations
+
+from discord.ui import View
+
+from .buttons import LoopButton, NextButton, PauseResumeButton, PrevButton, ShuffleButton
+from .selects import OptionsList
+
+
+class OptionsMusicView(View):
+    def __init__(self, cog, options_list, add: bool):
+        super().__init__(timeout=45)
+        self.add_item(OptionsList(cog=cog, options_list=options_list, add=add))
+
+
+class PlayerView(View):
+    def __init__(self, cog):
+        super().__init__(timeout=None)
+        self.add_item(PrevButton(cog))
+        self.add_item(PauseResumeButton(cog))
+        self.add_item(NextButton(cog))
+        self.add_item(LoopButton(cog))
+        self.add_item(ShuffleButton(cog))

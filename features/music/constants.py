@@ -1,0 +1,25 @@
+MSG_PLAYLIST_EMPTY = "La playlist esta vacia. Usa el comando add_to_playlist para agregar canciones!"
+MSG_NO_RESULTS = "No se encontraron resultados. Intenta con otra búsqueda."
+MSG_SELECT_ADD = "Selecciona una canción:"
+MSG_SELECT_REMOVE = "Selecciona una cancion para eliminar"
+
+MSG_BOT_REMOVED = "Se quito el bot del canal de voz"
+MSG_START_REQUIRES_VC = "Tienes que estar dentro de un canal de voz para poder iniciar el bot"
+MSG_BOT_STARTED = "Bot de música iniciado"
+
+MSG_SKIPPED = "Se avanzó en la lista"
+MSG_PREV = "Se retrocedió en la lista"
+MSG_NO_ACTIVE_PLAYBACK = "No hay reproducción activa en este momento"
+MSG_TRANSPORT_UNAVAILABLE = "No hay un canal de voz activo"
+
+MSG_LOOP_ON = "Se activo el modo bucle!"
+MSG_LOOP_OFF = "Se desactivo el modo bucle!"
+MSG_SHUFFLE_ON = "Se activo el modo aleatorio!"
+MSG_SHUFFLE_OFF = "Se desactivo el modo aleatorio!"
+
+MSG_PAUSE_RESULT_PAUSED = "Canción pausada"
+MSG_PAUSE_RESULT_RESUMED = "Canción reanudada"
+MSG_PAUSE_RESULT_IDLE = "No hay reproducción activa"
+MSG_PAUSE_RESULT_UNAVAILABLE = "No hay un canal de voz activo"
+
+MSG_UNEXPECTED_ERROR = "Ocurrió un error inesperado. Intentá nuevamente."

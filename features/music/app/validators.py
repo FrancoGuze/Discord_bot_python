@@ -1,0 +1,36 @@
+from __future__ import annotations
+
+import discord
+from discord import Interaction
+
+from ..types import IsBotInVc, IsUserInVc
+
+
+def is_user_in_vc(interaction: Interaction) -> IsUserInVc:
+    if not interaction.user.voice or not interaction.user.voice.channel:
+        return {"user_in_vc": False, "channel": None}
+    return {"user_in_vc": True, "channel": interaction.user.voice.channel}
+
+
+def is_bot_in_vc(interaction: Interaction) -> IsBotInVc:
+    vc = interaction.guild.voice_client if interaction.guild else None
+    if not vc:
+        return {"bot_in_vc": False, "channel": None}
+    return {"bot_in_vc": True, "channel": vc.channel}
+
+
+def validate_interaction(interaction: Interaction) -> tuple[bool, str | discord.VoiceClient]:
+    vc = interaction.guild.voice_client if interaction.guild else None
+    bot_check = is_bot_in_vc(interaction)
+    user_check = is_user_in_vc(interaction)
+
+    if not user_check["user_in_vc"]:
+        return False, "Debes estar en un canal de voz"
+
+    if not vc or not bot_check["bot_in_vc"]:
+        return False, "El bot no está activo"
+
+    if user_check["channel"].id != bot_check["channel"].id:
+        return False, "Debes estar en el mismo canal que el bot"
+
+    return True, vc
