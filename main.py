@@ -5,10 +5,21 @@ import discord
 from discord.ext import commands
 # from features.ruleta import 
 load_dotenv()
-TOKEN= os.getenv("DS_TOKEN")
 
-PREFIX='!'
-GUILD_ID= discord.Object(id=int(os.getenv("DS_GUILD")))
+TOKEN = os.getenv("DS_TOKEN")
+if not TOKEN:
+    raise ValueError("🚨 ERROR FATAL: No se encontró la variable 'DS_TOKEN' en el archivo .env")
+
+raw_guild_id = os.getenv("DS_GUILD")
+if not raw_guild_id:
+    raise ValueError("🚨 ERROR FATAL: No se encontró la variable 'DS_GUILD' en el archivo .env")
+
+try:
+    GUILD_ID = discord.Object(id=int(raw_guild_id))
+except ValueError:
+    raise ValueError(f"🚨 ERROR FATAL: 'DS_GUILD' ({raw_guild_id}) debe ser un número entero válido")
+
+PREFIX = '!'
 
 
 class CustomBot(commands.Bot):
@@ -17,7 +28,7 @@ class CustomBot(commands.Bot):
         intents.message_content = True
         intents.guilds = True
         # discord.app_commands.CommandTree()
-        super().__init__(command_prefix=commands.when_mentioned_or(PREFIX), intents=intents,activity=discord.Game("Confio"))
+        super().__init__(command_prefix=commands.when_mentioned_or(PREFIX), intents=intents,activity=discord.Game("Si a todo"))
 
     async def setup_hook(self):
         try:
@@ -25,12 +36,16 @@ class CustomBot(commands.Bot):
             await self.load_extension("cogs.ruleta")
             await self.load_extension("cogs.music")
 
-            # self.tree.clear_commands(guild=GUILD_ID)  # Usar en momentos importantes y luego de usar comentar. Elimina todos los comandos del bot para un servidor especifico
-            self.tree.copy_global_to(guild=GUILD_ID)
-            commands = await self.tree.sync(guild=GUILD_ID)
-            print(f"Synced {len(commands)} commands to guild {GUILD_ID.id}")
-            # self.tree.clear_commands(guild=None)    # Usar en momentos importantes y luego de usar comentar. Elimina todos los comandos del bot de forma global (todos los servidores en los que este)
-            # await self.tree.sync() # Usar para aplicar commands de forma global / para produccion
+            # === SINCRONIZACIÓN DE COMANDOS ===
+            # Sincronización Global: Aplica a todos los servidores donde esté el bot.
+            commands = await self.tree.sync()
+            print(f"Sincronizados {len(commands)} comandos de forma global.")
+
+            # TIP DE ARQUITECTURA: 
+            # La sincronización global a veces tarda hasta 1 hora en refrescarse en los clientes de Discord (caché).
+            # Si estás modeando un comando y querés verlo ya, comentá lo de arriba y usá la sincro por Guild:
+            # self.tree.copy_global_to(guild=GUILD_ID)
+            # await self.tree.sync(guild=GUILD_ID)
         except Exception as e:
             print(f"\nError in sync: {e}")
 

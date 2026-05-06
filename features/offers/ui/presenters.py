@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from features.offers.constants import TRUSTED_STORES
+
 
 def format_offers_results(result: list[dict]) -> str:
     return "\n".join(
@@ -25,15 +27,56 @@ def format_games_search_result(result: list[dict]) -> str:
     )
 
 
-def format_game_deals_result(details: dict, stores_map: dict[str, str]) -> str:
+def is_trusted_store(store_id: str | None, stores_map: dict[str, str]) -> bool:
+    store_name = get_store_name(store_id, stores_map)
+    return store_name in TRUSTED_STORES
+
+
+def format_game_deals_result(details: dict, stores_map: dict[str, str], limit: int = 10) -> str:
     deals = details.get("deals", [])
-    deals_text = "\n".join(
-        [
-            f"  {i}. {get_store_name(d.get('storeID'), stores_map)}: ${d['price']}"
-            for i, d in enumerate(deals[:10], start=1)
-        ]
-    )
-    return f"**{details['title']}**\n💰 Precios:\n{deals_text}"
+    
+    # Separar trusted stores del resto
+    trusted_deals = []
+    other_deals = []
+    
+    for deal in deals:
+        store_id = deal.get("storeID")
+        if is_trusted_store(store_id, stores_map):
+            trusted_deals.append(deal)
+        else:
+            other_deals.append(deal)
+    
+    # Formatear trusted deals primero
+    def format_deal(d: dict, idx: int) -> str:
+        store_id = d.get("storeID")
+        store_name = get_store_name(store_id, stores_map)
+        is_trusted = is_trusted_store(store_id, stores_map)
+        icon = "⭐" if is_trusted else "•"
+        return f"  {icon} {store_name}: ${d['price']}"
+    
+    # Combinar: trusted primero, luego otros (ambos ordenados por precio)
+    all_formatted = []
+    
+    # Trusted stores (ordenados por precio)
+    sorted_trusted = sorted(trusted_deals, key=lambda x: float(x.get("price", "999")), reverse=False)
+    for i, d in enumerate(sorted_trusted, start=1):
+        all_formatted.append(format_deal(d, i))
+    
+    # Otros stores
+    sorted_others = sorted(other_deals, key=lambda x: float(x.get("price", "999")), reverse=False)
+    for i, d in enumerate(sorted_others, start=len(sorted_trusted) + 1):
+        all_formatted.append(format_deal(d, i))
+    
+    # Unir con el límite
+    formatted_lines = all_formatted[:limit]
+    deals_text = "\n".join(formatted_lines)
+    
+    # Agregar info de cuántos hay de cada tipo
+    trusted_count = len(trusted_deals)
+    others_count = len(other_deals)
+    total_info = f"({trusted_count}⭐ favoritas, {others_count} otras)" if others_count else f"({trusted_count}⭐)"
+    
+    return f"**{details['title']}**\n💰 Precios {total_info}:\n{deals_text}"
 
 
 def get_store_name(store_id: str | None, stores_map: dict[str, str]) -> str:

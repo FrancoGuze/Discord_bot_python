@@ -20,7 +20,12 @@ class Offers(commands.Cog):
             return
 
         self.state.stores = stores_map
+        
+        # Loguear stores cargados
         print(f"[Offers] Stores cargados: {len(self.state.stores)}")
+        print("[Offers] Stores map:")
+        for store_id, store_name in self.state.stores.items():
+            print(f"  {store_id}: {store_name}")
     
     @commands.Cog.listener()
     async def on_ready(self):
@@ -36,7 +41,6 @@ class Offers(commands.Cog):
     # async def search_offers_games(self,interaction:Interaction,title:str,mode:Literal["offers","games"]="offers",limit:int=5):
     #     await use_fetch_offers_games(self,interaction,title,mode,limit)
     
-    # ETAPA 4 — Buscar juegos con nuevo flujo
     @app_commands.command(name="games_search",description="Busca juegos por título")
     @app_commands.describe(title="Título del juego a buscar")
     @app_commands.describe(limit="Cantidad de resultados (default: 5)")
