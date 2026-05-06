@@ -21,6 +21,7 @@ class CustomBot(commands.Bot):
 
     async def setup_hook(self):
         try:
+            await self.load_extension("cogs.ofertas")
             await self.load_extension("cogs.ruleta")
             await self.load_extension("cogs.music")
 
