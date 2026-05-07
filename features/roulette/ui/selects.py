@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from discord import Interaction, SelectOption
 from discord.ui import Select
 from typing import TYPE_CHECKING 

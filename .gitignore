@@ -3,3 +3,32 @@ __pycache__/**
 **/__pycache__/** 
 */__pycache__/** 
 __pycache__/
+
+__pycache__/
+*.py[cod]
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+<<<<<<< HEAD
+
+# Virtual env
+venv/
+.env
+
+# OS
+.DS_Store
+=======
+.env
+.db
+venv/
+.venv/
+<<<<<<< HEAD
+>>>>>>> ad2c15e (feat(music): implement half of PlaylistRepository with save_playlist and playlist_exists)
+=======
+
+codigo_usado_como_practica.md
+plan.md
+>>>>>>> 93bbe6f (Testing git things)

@@ -24,8 +24,8 @@ class Offers(commands.Cog):
         # Loguear stores cargados
         print(f"[Offers] Stores cargados: {len(self.state.stores)}")
         print("[Offers] Stores map:")
-        for store_id, store_name in self.state.stores.items():
-            print(f"  {store_id}: {store_name}")
+        # for store_id, store_name in self.state.stores.items():
+        #     print(f"  {store_id}: {store_name}")
     
     @commands.Cog.listener()
     async def on_ready(self):

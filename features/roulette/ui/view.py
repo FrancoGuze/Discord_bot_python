@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from discord.ui import View
 from .selects import DeleteItemsSelect
 from typing import TYPE_CHECKING 

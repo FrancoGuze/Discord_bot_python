@@ -23,3 +23,15 @@ MSG_PAUSE_RESULT_IDLE = "No hay reproducción activa"
 MSG_PAUSE_RESULT_UNAVAILABLE = "No hay un canal de voz activo"
 
 MSG_UNEXPECTED_ERROR = "Ocurrió un error inesperado. Intentá nuevamente."
+
+MSG_PLAYLIST_SAVED = "Playlist guardada exitosamente"
+MSG_PLAYLIST_DELETED = "Playlist eliminada"
+MSG_PLAYLIST_NOT_FOUND = "Playlist no encontrada"
+MSG_PLAYLIST_EXISTS = "Ya existe una playlist con ese nombre"
+MSG_PLAYLIST_LIST_EMPTY = "No hay playlists guardadas"
+MSG_PLAYLIST_LOADED_REPLACE = "Playlist reemplazada"
+MSG_PLAYLIST_LOADED_APPEND = "Canciones agregadas a la queue"
+MSG_PLAYLIST_MAIN_QUEUE_EMPTY = "La queue está vacía. Agregá canciones antes de guardar."
+MSG_DB_INIT_SUCCESS = "Base de datos inicializada correctamente"
+
+DB_PATH = 'features/music/infrastructure/music.db'

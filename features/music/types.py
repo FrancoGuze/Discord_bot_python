@@ -58,6 +58,8 @@ class PlayerState:
     main_queue: list[MusicData] = field(default_factory=list)
     queue: list[MusicData] = field(default_factory=list)
     current_index: int = 0
+    current_song: MusicData | None = None  # Canción reproduciéndose actualmente
+    is_skipping: bool = False  # Flag para evitar doble avance en skip
     loop: bool = False
     shuffle: bool = False
     next_song_in_queue: NextSongInQueue | None = None
