@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from discord import Interaction
+from discord import app_commands
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from features.music.cog import Music
@@ -188,6 +189,23 @@ async def alternate_song(cog:"Music", interaction: Interaction):
     await interaction.response.send_message(result_message)
 
 
+async def playlist_autocomplete(interaction: Interaction, current: str) -> list[app_commands.Choice[str]]:
+    """Autocompletado para nombres de playlists."""
+    cog = interaction.client.get_cog("Music")
+    if not cog:
+        return []
+    
+    print(f"[PLAYLIST_AUTOCOMPLETE] current='{current}', playlists={cog.playlists_list}")
+    
+    if not current:
+        # Si no hay texto, mostrar todas las playlists
+        return [app_commands.Choice(name=name, value=name) for name in cog.playlists_list]
+    
+    # Filtrar por el texto que el usuario está escribiendo
+    filtered = [name for name in cog.playlists_list if current.lower() in name.lower()]
+    return [app_commands.Choice(name=name, value=name) for name in filtered]
+
+
 async def playlist_save(cog: "Music", interaction: Interaction, name: str):
     print(f"[PLAYLIST_SAVE] Init: name={name}")
     try:
@@ -206,6 +224,10 @@ async def playlist_save(cog: "Music", interaction: Interaction, name: str):
             print(f"[PLAYLIST_SAVE] Done: save failed")
             await interaction.response.send_message(MSG_UNEXPECTED_ERROR)
             return
+        
+        # Actualizar playlists_list en memoria
+        cog.playlists_list.append(name)
+        print(f"[PLAYLIST_SAVE] Updated playlists_list: {cog.playlists_list}")
         
         print(f"[PLAYLIST_SAVE] Done: saved {len(cog.state.main_queue)} songs")
         await interaction.response.send_message(MSG_PLAYLIST_SAVED)
@@ -248,6 +270,10 @@ async def playlist_delete(cog: "Music", interaction: Interaction, name: str):
             print(f"[PLAYLIST_DELETE] Done: not found")
             await interaction.response.send_message(MSG_PLAYLIST_NOT_FOUND)
             return
+        
+        # Actualizar playlists_list en memoria
+        cog.playlists_list.remove(name)
+        print(f"[PLAYLIST_DELETE] Updated playlists_list: {cog.playlists_list}")
         
         print(f"[PLAYLIST_DELETE] Done: deleted")
         await interaction.response.send_message(MSG_PLAYLIST_DELETED)

@@ -18,6 +18,11 @@ class Music(commands.Cog):
         self.state = PlayerState()
         self.player = MusicPlayerService(bot=bot, state=self.state, cog=self)
         self.repo = PlaylistRepository()
+        
+        # Estado de playlists en memoria
+        playlists = self.repo.list_playlists()
+        self.playlists_list: list[str] = [p["name"] for p in playlists]
+        print(f"[Music __init__] playlists_list initialized: {self.playlists_list}")
 
     @commands.Cog.listener()
     async def on_ready(self):
@@ -124,7 +129,8 @@ class Music(commands.Cog):
     @app_commands.command(name="playlist_load", description="Carga una playlist guardada")
     @app_commands.describe(name="Nombre de la playlist")
     @app_commands.describe(replace="Reemplazar la queue actual en lugar de agregar")
-    async def load_playlist(self, interaction: Interaction, name: str, replace: bool):
+    @app_commands.autocomplete(name=music_commands.playlist_autocomplete)
+    async def load_playlist(self, interaction: Interaction, name: str, replace: bool = True):
         await music_commands.playlist_load(self, interaction, name, replace)
 
     @app_commands.command(name="playlist_delete", description="Elimina una playlist guardada")

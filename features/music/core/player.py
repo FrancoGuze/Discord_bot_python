@@ -258,7 +258,12 @@ class MusicPlayerService:
 
         # Avanzar usando move_index
         print("[_after_play] Calling move_index(+1)")
-        self.move_index(+1)
+        next_song = self.move_index(+1)
+        if next_song is None:
+            # No hay siguiente canción (fin de cola sin loop)
+            print("[_after_play] ❌ No next song (end of queue, no loop), stopping playback")
+            self.state.current_song = None
+            return
         print("[_after_play] Calling play_current")
         await self.play_current(vc, build_embed, build_view)
 

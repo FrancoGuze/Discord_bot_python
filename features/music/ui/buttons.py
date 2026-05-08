@@ -7,7 +7,7 @@ from discord import Interaction
 class NextButton(discord.ui.Button):
     def __init__(self, cog):
         self.cog = cog
-        super().__init__(label="⏭️", style=discord.ButtonStyle.green)
+        super().__init__(emoji="⏭️", style=discord.ButtonStyle.green)
 
     async def callback(self, interaction: Interaction):
         print(f"[NEXT_BUTTON] Init")
@@ -59,7 +59,7 @@ class PauseResumeButton(discord.ui.Button):
 class LoopButton(discord.ui.Button):
     def __init__(self, cog):
         self.cog = cog
-        super().__init__(label="🔁", style=discord.ButtonStyle.success if cog.state.loop else discord.ButtonStyle.gray)
+        super().__init__(emoji="🔁", style=discord.ButtonStyle.success if cog.state.loop else discord.ButtonStyle.gray)
 
     async def callback(self, interaction: Interaction):
         print(f"[LOOP_BUTTON] Init")
@@ -73,7 +73,7 @@ class LoopButton(discord.ui.Button):
 class ShuffleButton(discord.ui.Button):
     def __init__(self, cog):
         self.cog = cog
-        super().__init__(label="🔀", style=discord.ButtonStyle.success if cog.state.shuffle else discord.ButtonStyle.gray)
+        super().__init__(emoji="🔀", style=discord.ButtonStyle.success if cog.state.shuffle else discord.ButtonStyle.gray)
 
     async def callback(self, interaction: Interaction):
         print(f"[SHUFFLE_BUTTON] Init")
