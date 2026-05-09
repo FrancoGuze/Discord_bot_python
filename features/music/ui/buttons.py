@@ -83,3 +83,67 @@ class ShuffleButton(discord.ui.Button):
         from .views import PlayerView
         # await interaction.response.defer()
         await interaction.response.edit_message(embed=self.cog.player.build_player_embed(), view=PlayerView(self.cog))
+
+
+class RestartQueueButton(discord.ui.Button):
+    def __init__(self, cog, vc, build_embed, build_view):
+        self.cog = cog
+        self.vc = vc
+        self.build_embed = build_embed
+        self.build_view = build_view
+        super().__init__(label="Reiniciar", style=discord.ButtonStyle.primary)
+
+    async def callback(self, interaction: Interaction):
+        print(f"[RESTART_QUEUE_BUTTON] Init")
+        await interaction.response.defer()
+        
+        # Reiniciar playlist: setear current_index a 0
+        self.cog.state.current_index = 0
+        self.cog.state.current_song = None
+        print(f"[RESTART_QUEUE_BUTTON] Reset current_index to 0")
+        
+        # Reproducir desde el inicio
+        await self.cog.player.play_current(self.vc, self.build_embed, self.build_view)
+        print(f"[RESTART_QUEUE_BUTTON] Done: restarting playback")
+        
+        # Eliminar el mensaje de fin de playlist
+        await interaction.message.delete()
+
+
+class LoadRandomPlaylistButton(discord.ui.Button):
+    def __init__(self, cog, vc, build_embed, build_view):
+        self.cog = cog
+        self.vc = vc
+        self.build_embed = build_embed
+        self.build_view = build_view
+        super().__init__(label="Aleatoria", style=discord.ButtonStyle.secondary)
+
+    async def callback(self, interaction: Interaction):
+        print(f"[LOAD_RANDOM_PLAYLIST_BUTTON] Init")
+        await interaction.response.defer()
+        
+        import random
+        # Seleccionar playlist aleatoria de playlists_list
+        playlist_name = random.choice(self.cog.playlists_list)
+        print(f"[LOAD_RANDOM_PLAYLIST_BUTTON] Selected: {playlist_name}")
+        
+        # Cargar playlist desde repo
+        songs = self.cog.repo.load_playlist(playlist_name)
+        if not songs:
+            print(f"[LOAD_RANDOM_PLAYLIST_BUTTON] Failed to load playlist")
+            return
+        
+        # Reemplazar queue con replace=True
+        self.cog.state.main_queue = songs
+        self.cog.state.queue = songs.copy()
+        self.cog.state.current_index = 0
+        self.cog.state.current_song = None
+        
+        print(f"[LOAD_RANDOM_PLAYLIST_BUTTON] Loaded {len(songs)} songs, restarting playback")
+        
+        # Reproducir
+        await self.cog.player.play_current(self.vc, self.build_embed, self.build_view)
+        print(f"[LOAD_RANDOM_PLAYLIST_BUTTON] Done")
+        
+        # Eliminar el mensaje de fin de playlist
+        await interaction.message.delete()

@@ -263,6 +263,16 @@ class MusicPlayerService:
             # No hay siguiente canción (fin de cola sin loop)
             print("[_after_play] ❌ No next song (end of queue, no loop), stopping playback")
             self.state.current_song = None
+            
+            # Publicar embed de fin de playlist
+            from features.music.ui.views import EndQueueView
+            end_embed = self.build_end_embed()
+            end_view = EndQueueView(self.cog, vc, build_embed, build_view)
+            await self._publish_player_message(
+                channel=self.state.player_channel,
+                embed=end_embed,
+                view=end_view
+            )
             return
         print("[_after_play] Calling play_current")
         await self.play_current(vc, build_embed, build_view)
@@ -410,4 +420,12 @@ class MusicPlayerService:
         embed.set_thumbnail(url=thumbnail)
         embed.set_footer(text=f"Canción {self.state.current_index + 1} de {len(self.state.queue)}")
         return embed
+
+    def build_end_embed(self) -> discord.Embed:
+        """Embed mostrado cuando termina la cola de reproducción."""
+        return discord.Embed(
+            title="🏁 No hay más canciones",
+            description="La playlist ha terminado. ¿Qué quieres hacer?",
+            color=discord.Color.yellow()
+        )
 
