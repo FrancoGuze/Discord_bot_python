@@ -8,6 +8,18 @@ class PlaylistRepository:
     
     def _connect(self) -> sqlite3.Connection:
         return get_connection(DB_PATH)
+
+    def _ensure_source_column(self, conn: sqlite3.Connection) -> None:
+        """Garantiza que `playlist_songs.source` exista para compatibilidad hacia atrás."""
+        cursor = conn.cursor()
+        cursor.execute("PRAGMA table_info(playlist_songs)")
+        columns = {row[1] for row in cursor.fetchall()}
+
+        if "source" not in columns:
+            cursor.execute(
+                "ALTER TABLE playlist_songs ADD COLUMN source TEXT NOT NULL DEFAULT 'user'"
+            )
+            conn.commit()
     
     def playlist_exists(self, name: str) -> bool:
         with self._connect() as conn:
@@ -29,6 +41,7 @@ class PlaylistRepository:
         playlist_id = str(uuid.uuid4())
         
         with self._connect() as conn:
+            self._ensure_source_column(conn)
             cursor = conn.cursor()
             
             cursor.execute(
@@ -44,6 +57,7 @@ class PlaylistRepository:
                     song.get("uploader"),
                     song.get("view_count"),
                     song.get("id"),
+                    song.get("source", "user"),
                     position,
                 )
                 for position, song in enumerate(queue)
@@ -52,8 +66,8 @@ class PlaylistRepository:
             cursor.executemany(
                 """
                 INSERT INTO playlist_songs 
-                (playlist_id, title, url, uploader, view_count, youtube_id, position)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                (playlist_id, title, url, uploader, view_count, youtube_id, source, position)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 songs_data
             )
@@ -65,6 +79,7 @@ class PlaylistRepository:
     def load_playlist(self, name: str) -> list[MusicData] | None:
         """Carga una playlist. Retorna None si no existe."""
         with self._connect() as conn:
+            self._ensure_source_column(conn)
             cursor = conn.cursor()
             cursor.execute(
                 "SELECT id FROM playlists WHERE name = ?",
@@ -79,7 +94,7 @@ class PlaylistRepository:
             
             cursor.execute(
                 """
-                SELECT title, url, uploader, view_count, youtube_id, position
+                SELECT title, url, uploader, view_count, youtube_id, source, position
                 FROM playlist_songs
                 WHERE playlist_id = ?
                 ORDER BY position ASC
@@ -95,7 +110,7 @@ class PlaylistRepository:
                     "uploader": row[2] or "",
                     "view_count": row[3] or 0,
                     "id": row[4] or "",
-                    "source": "user",  # Las playlists cargadas son canciones del usuario
+                    "source": row[5] if row[5] in ("user", "ai") else "user",
                 }
                 for row in cursor.fetchall()
             ]
@@ -182,6 +197,7 @@ class PlaylistRepository:
     uploader TEXT,
     view_count INTEGER,
     youtube_id TEXT,
+    source TEXT NOT NULL DEFAULT 'user',
 
     position INTEGER NOT NULL,
 
