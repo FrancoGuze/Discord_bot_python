@@ -95,6 +95,7 @@ class PlaylistRepository:
                     "uploader": row[2] or "",
                     "view_count": row[3] or 0,
                     "id": row[4] or "",
+                    "source": "user",  # Las playlists cargadas son canciones del usuario
                 }
                 for row in cursor.fetchall()
             ]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from discord import Interaction
 from discord import app_commands
 from typing import TYPE_CHECKING
@@ -252,7 +253,10 @@ async def playlist_load(cog: "Music", interaction: Interaction, name: str, repla
         else:
             cog.state.main_queue.extend(songs)
             cog.state.queue.extend(songs)
-        
+
+        # Trigger: verificar si se necesitan recomendaciones IA
+        asyncio.create_task(cog.player.recommendation_service.ensure_recommendations())
+
         msg = MSG_PLAYLIST_LOADED_REPLACE if replace else MSG_PLAYLIST_LOADED_APPEND
         print(f"[PLAYLIST_LOAD] Done: {len(songs)} songs loaded")
         await interaction.response.send_message(msg)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import discord
 from discord import Interaction
 
@@ -121,29 +122,55 @@ class LoadRandomPlaylistButton(discord.ui.Button):
     async def callback(self, interaction: Interaction):
         print(f"[LOAD_RANDOM_PLAYLIST_BUTTON] Init")
         await interaction.response.defer()
-        
+
         import random
         # Seleccionar playlist aleatoria de playlists_list
         playlist_name = random.choice(self.cog.playlists_list)
         print(f"[LOAD_RANDOM_PLAYLIST_BUTTON] Selected: {playlist_name}")
-        
+
         # Cargar playlist desde repo
         songs = self.cog.repo.load_playlist(playlist_name)
         if not songs:
             print(f"[LOAD_RANDOM_PLAYLIST_BUTTON] Failed to load playlist")
             return
-        
+
         # Reemplazar queue con replace=True
         self.cog.state.main_queue = songs
         self.cog.state.queue = songs.copy()
         self.cog.state.current_index = 0
         self.cog.state.current_song = None
-        
+
         print(f"[LOAD_RANDOM_PLAYLIST_BUTTON] Loaded {len(songs)} songs, restarting playback")
-        
+
         # Reproducir
         await self.cog.player.play_current(self.vc, self.build_embed, self.build_view)
         print(f"[LOAD_RANDOM_PLAYLIST_BUTTON] Done")
-        
+
         # Eliminar el mensaje de fin de playlist
         await interaction.message.delete()
+
+
+class AIRecommendationsButton(discord.ui.Button):
+    """Botón para activar/desactivar recomendaciones de IA."""
+
+    def __init__(self, cog):
+        self.cog = cog
+        # Estilo: verde si está activado, gris si está desactivado
+        style = discord.ButtonStyle.success if cog.state.generate_ai_recommendations else discord.ButtonStyle.gray
+        super().__init__(emoji="💡", label="IA", style=style)
+
+    async def callback(self, interaction: Interaction):
+        print(f"[AI_RECOMMENDATIONS_BUTTON] Init")
+
+        # Toggle del flag
+        self.cog.state.generate_ai_recommendations = not self.cog.state.generate_ai_recommendations
+
+        print(f"[AI_RECOMMENDATIONS_BUTTON] Done: generate_ai_recommendations={self.cog.state.generate_ai_recommendations}")
+
+        # Si se activa, ejecutar el trigger de recomendaciones (no-bloqueante con create_task)
+        if self.cog.state.generate_ai_recommendations:
+            asyncio.create_task(self.cog.player.recommendation_service.ensure_recommendations())
+
+        # Actualizar la view (mismo patrón que Loop y Shuffle)
+        from .views import PlayerView
+        await interaction.response.edit_message(embed=self.cog.player.build_player_embed(), view=PlayerView(self.cog))

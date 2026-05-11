@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TypedDict, Protocol
+from typing import TypedDict, Protocol, Literal
 import uuid
 import asyncio
 from enum import Enum
@@ -16,6 +16,7 @@ class MusicData(TypedDict):
     uploader: str
     view_count: int
     id: str
+    source: Literal["user", "ai"]
 
 
 class IsUserInVc(TypedDict):
@@ -66,3 +67,4 @@ class PlayerState:
     player_message: discord.Message | None = None
     player_channel: discord.abc.Messageable | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    generate_ai_recommendations: bool = False  # Flag para activar recomendaciones IA

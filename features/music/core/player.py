@@ -9,6 +9,7 @@ import discord
 import yt_dlp
 
 from ..types import MusicData, PauseResumeResult, PlayerState, TransportResult
+from ..services.recommendation_service import RecommendationService
 
 
 class MusicPlayerService:
@@ -31,6 +32,8 @@ class MusicPlayerService:
             "js_runtimes": {"node": {"path": "/usr/bin/node"}},
             "cookiesfrombrowser": ("brave",),
         }
+        # Servicio de recomendaciones IA
+        self.recommendation_service = RecommendationService(self)
 
     async def search_youtube(self, query: str) -> list[MusicData]:
         def _search(search: str):
@@ -53,10 +56,13 @@ class MusicPlayerService:
         search_list.sort(key=lambda x: x["view_count"] or 0, reverse=True)
         return search_list
 
-    async def add_to_playlist(self, music_data: MusicData) -> bool:
+    async def add_to_playlist(self, music_data: MusicData, source: str = "user") -> bool:
         required = ["internal_id", "title", "uploader", "url"]
         if not music_data or not all(k in music_data for k in required):
             return False
+
+        # Agregar el campo source (user o ai)
+        music_data["source"] = source
 
         async with self.state.lock:
             self.state.main_queue.append(music_data)
@@ -68,6 +74,10 @@ class MusicPlayerService:
                     self.state.queue.insert(pos, music_data)
             else:
                 self.state.queue.append(music_data)
+
+        # Trigger: verificar si se necesitan recomendaciones IA
+        asyncio.create_task(self.recommendation_service.ensure_recommendations())
+
         return True
 
     async def remove_from_playlist(self, song_id: uuid.UUID, vc: discord.VoiceClient | None):
@@ -109,6 +119,9 @@ class MusicPlayerService:
             else:
                 self.state.current_index = 0
                 self.state.current_song = None
+
+        # Trigger: verificar si se necesitan recomendaciones IA
+        asyncio.create_task(self.recommendation_service.ensure_recommendations())
 
         return True
 
@@ -416,6 +429,11 @@ class MusicPlayerService:
             description=f"👤 {song.get('uploader', 'Unknown')}",
             color=discord.Color.green(),
         )
+
+        # Si es recomendación de IA, agregar un field
+        if song.get("source") == "ai":
+            embed.add_field(name="💡 Recomendación IA", value="Esta canción fue sugerida por inteligencia artificial", inline=False)
+
         thumbnail = f"https://img.youtube.com/vi/{song.get('id')}/hqdefault.jpg"
         embed.set_thumbnail(url=thumbnail)
         embed.set_footer(text=f"Canción {self.state.current_index + 1} de {len(self.state.queue)}")
