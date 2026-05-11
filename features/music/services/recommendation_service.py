@@ -61,39 +61,78 @@ class RecommendationService:
 
         return queue_len - current_index - 1
 
-    def _is_in_cooldown(self) -> bool:
+    def _is_in_cooldown(self, cooldown_seconds: int | None = None) -> bool:
         """Retorna True si todavía no pasó el cooldown entre generaciones."""
         if self._last_generation_at is None:
             return False
 
-        elapsed = time.monotonic() - self._last_generation_at
-        return elapsed < self._generation_cooldown_seconds
+        if cooldown_seconds is None:
+            cooldown_seconds = self._generation_cooldown_seconds
 
-    async def ensure_recommendations(self) -> None:
+        elapsed = time.monotonic() - self._last_generation_at
+        return elapsed < cooldown_seconds
+
+    async def ensure_recommendations(
+        self,
+        count: int = 3,
+        min_user_songs_required: int | None = None,
+        remaining_songs_threshold: int | None = None,
+        generation_cooldown_seconds: int | None = None,
+    ) -> None:
         """
-        Método principal que verifica si se deben generar recomendaciones.
+        Entry point público del servicio para orquestar recomendaciones IA.
         
         Validaciones:
         1. Flag generate_ai_recommendations debe estar activo
         2. No debe haber una generación en curso
         3. Debe haber suficientes canciones de usuario (mínimo 3)
+        4. Debe cumplirse umbral de cola y cooldown
+
+        Args:
+            count: Cantidad de recomendaciones a solicitar (default: 3)
+            min_user_songs_required: Mínimo de canciones de usuario requeridas para generar.
+                Si es None, usa la configuración por defecto del servicio.
+            remaining_songs_threshold: Umbral de canciones restantes para disparar generación.
+                Si es None, usa la configuración por defecto del servicio.
+            generation_cooldown_seconds: Cooldown entre generaciones.
+                Si es None, usa la configuración por defecto del servicio.
         """
+        # Normalizar count para mantener compatibilidad y evitar requests inválidos
+        if count < 1:
+            count = 1
+
+        # Resolver parámetros de validación con defaults del servicio
+        if min_user_songs_required is None:
+            min_user_songs_required = self._min_user_songs_required
+        if min_user_songs_required < 1:
+            min_user_songs_required = 1
+
+        if remaining_songs_threshold is None:
+            remaining_songs_threshold = self._remaining_songs_threshold
+        if remaining_songs_threshold < 0:
+            remaining_songs_threshold = 0
+
+        if generation_cooldown_seconds is None:
+            generation_cooldown_seconds = self._generation_cooldown_seconds
+        if generation_cooldown_seconds < 0:
+            generation_cooldown_seconds = 0
+
         # Validar flag aktiviert
         if not self.player_service.state.generate_ai_recommendations:
             print("[AI_RECOMMENDATIONS] Skip: feature desactivada")
             return
 
         # Evitar generar mientras dure el cooldown
-        if self._is_in_cooldown():
+        if self._is_in_cooldown(generation_cooldown_seconds):
             print("[AI_RECOMMENDATIONS] Skip: cooldown activo")
             return
 
         # Generar solo cuando la cola está baja
         remaining_songs = self._remaining_songs()
-        if remaining_songs > self._remaining_songs_threshold:
+        if remaining_songs > remaining_songs_threshold:
             print(
                 f"[AI_RECOMMENDATIONS] Skip: remaining_songs={remaining_songs} "
-                f"> threshold={self._remaining_songs_threshold}"
+                f"> threshold={remaining_songs_threshold}"
             )
             return
 
@@ -109,10 +148,10 @@ class RecommendationService:
         ]
 
         # Validar mínimo de canciones de usuario
-        if len(user_songs) < self._min_user_songs_required:
+        if len(user_songs) < min_user_songs_required:
             print(
                 f"[AI_RECOMMENDATIONS] Skip: user_songs={len(user_songs)} "
-                f"< required={self._min_user_songs_required}"
+                f"< required={min_user_songs_required}"
             )
             return
 
@@ -120,20 +159,20 @@ class RecommendationService:
         self._is_generating = True
         try:
             # Ejecutar generación
-            await self._generate_and_add_recommendations(user_songs)
+            await self._generate_and_add_recommendations(user_songs, count=count)
             self._last_generation_at = time.monotonic()
             print("[AI_RECOMMENDATIONS] Generation completed")
         finally:
             # Liberar lock
             self._is_generating = False
 
-    async def _generate_and_add_recommendations(self, user_songs: list[MusicData]) -> None:
+    async def _generate_and_add_recommendations(self, user_songs: list[MusicData], count: int) -> None:
         """
         Genera recomendaciones y las agrega a la cola.
         
         Pasos:
         1. Extraer títulos de las últimas 5 canciones de usuario (seeds)
-        2. Llamar a la IA para obtener recomendaciones
+        2. Llamar a la IA para obtener recomendaciones (count)
         3. Buscar cada recomendación con yt_dlp
         4. Transformar resultados en MusicData con source="ai"
         5. Agregar a la cola usando add_to_playlist
@@ -142,7 +181,7 @@ class RecommendationService:
         seed_titles = [song["title"] for song in user_songs[-5:]]
 
         # Llamar a la IA
-        recommendations = await self._call_ai_for_recommendations(seed_titles)
+        recommendations = await self._call_ai_for_recommendations(seed_titles, count=count)
 
         if not recommendations:
             return
@@ -163,12 +202,13 @@ class RecommendationService:
                 # Agregar como recomendación IA (source="ai")
                 await self.player_service.add_to_playlist(music_data, source="ai")
 
-    async def _call_ai_for_recommendations(self, seed_titles: list[str]) -> list[str]:
+    async def _call_ai_for_recommendations(self, seed_titles: list[str], count: int) -> list[str]:
         """
         Llama a la API de Hugging Face para obtener recomendaciones.
 
         Args:
             seed_titles: Lista de títulos de canciones del usuario
+            count: Cantidad de canciones recomendadas a solicitar
 
         Returns:
             Lista de títulos de canciones recomendadas
@@ -179,7 +219,7 @@ class RecommendationService:
         # Construir el prompt
         songs_str = ", ".join(seed_titles)
         prompt = f"""Based on these songs: {songs_str}.
-Recommend exactly 3 similar songs.
+Recommend exactly {count} similar songs.
 Output format rules:
 - Return ONLY song titles.
 - One title per line.
@@ -198,7 +238,7 @@ Output format rules:
 
                 songs = self._parse_ai_recommendations(response)
                 if songs:
-                    return songs[:3]  # Máximo 3 recomendaciones
+                    return songs[:count]
 
                 print("[HF_AI] Parsed empty recommendations")
 
