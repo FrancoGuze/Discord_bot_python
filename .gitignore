@@ -22,7 +22,7 @@ venv/
 .DS_Store
 =======
 .env
-.db
+*.db
 venv/
 .venv/
 <<<<<<< HEAD
@@ -31,4 +31,7 @@ venv/
 
 codigo_usado_como_practica.md
 plan.md
+<<<<<<< HEAD
 >>>>>>> 93bbe6f (Testing git things)
+=======
+>>>>>>> e3e8625 (chore: ignore sqlite database files)

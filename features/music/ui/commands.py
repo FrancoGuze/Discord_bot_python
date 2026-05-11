@@ -255,7 +255,14 @@ async def playlist_load(cog: "Music", interaction: Interaction, name: str, repla
             cog.state.queue.extend(songs)
 
         # Trigger: verificar si se necesitan recomendaciones IA
-        asyncio.create_task(cog.player.recommendation_service.ensure_recommendations())
+        remaining = len(cog.state.queue) - 1 - cog.state.current_index
+        if cog.state.generate_ai_recommendations and remaining <= 3:
+            asyncio.create_task(cog.player.recommendation_service.ensure_recommendations(
+                count=3,
+                min_user_songs_required=3,
+                remaining_songs_threshold=3,
+                generation_cooldown_seconds=90,
+            ))
 
         msg = MSG_PLAYLIST_LOADED_REPLACE if replace else MSG_PLAYLIST_LOADED_APPEND
         print(f"[PLAYLIST_LOAD] Done: {len(songs)} songs loaded")

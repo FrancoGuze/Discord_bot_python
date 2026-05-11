@@ -76,7 +76,14 @@ class MusicPlayerService:
                 self.state.queue.append(music_data)
 
         # Trigger: verificar si se necesitan recomendaciones IA
-        asyncio.create_task(self.recommendation_service.ensure_recommendations())
+        remaining = len(self.state.queue) - 1 - self.state.current_index
+        if self.state.generate_ai_recommendations and remaining <= 3:
+            asyncio.create_task(self.recommendation_service.ensure_recommendations(
+                count=3,
+                min_user_songs_required=3,
+                remaining_songs_threshold=3,
+                generation_cooldown_seconds=90,
+            ))
 
         return True
 
@@ -121,7 +128,14 @@ class MusicPlayerService:
                 self.state.current_song = None
 
         # Trigger: verificar si se necesitan recomendaciones IA
-        asyncio.create_task(self.recommendation_service.ensure_recommendations())
+        remaining = len(self.state.queue) - 1 - self.state.current_index
+        if self.state.generate_ai_recommendations and remaining <= 3:
+            asyncio.create_task(self.recommendation_service.ensure_recommendations(
+                count=3,
+                min_user_songs_required=3,
+                remaining_songs_threshold=3,
+                generation_cooldown_seconds=90,
+            ))
 
         return True
 
