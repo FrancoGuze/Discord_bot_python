@@ -4,6 +4,8 @@ import asyncio
 import discord
 from discord import Interaction
 
+from ..app.validators import validate_and_respond
+
 
 class NextButton(discord.ui.Button):
     def __init__(self, cog):
@@ -14,7 +16,7 @@ class NextButton(discord.ui.Button):
         print(f"[NEXT_BUTTON] Init")
         await interaction.response.defer()
 
-        valid, vc = await self.cog.validate_and_respond(interaction)
+        valid, vc = await validate_and_respond(interaction)
         if not valid:
             print(f"[NEXT_BUTTON] Done: not valid")
             return
@@ -31,7 +33,7 @@ class PrevButton(discord.ui.Button):
         print(f"[PREV_BUTTON] Init")
         await interaction.response.defer()
 
-        valid, vc = await self.cog.validate_and_respond(interaction)
+        valid, vc = await validate_and_respond(interaction)
         if not valid:
             print(f"[PREV_BUTTON] Done: not valid")
             return
@@ -46,7 +48,7 @@ class PauseResumeButton(discord.ui.Button):
 
     async def callback(self, interaction: Interaction):
         print(f"[PAUSE_RESUME_BUTTON] Init")
-        valid, vc = await self.cog.validate_and_respond(interaction)
+        valid, vc = await validate_and_respond(interaction)
         if not valid:
             print(f"[PAUSE_RESUME_BUTTON] Done: not valid")
             return
@@ -167,7 +169,7 @@ class AIRecommendationsButton(discord.ui.Button):
 
         print(f"[AI_RECOMMENDATIONS_BUTTON] Done: generate_ai_recommendations={self.cog.state.generate_ai_recommendations}")
 
-        # Si se activa, ejecutar el trigger de recomendaciones (no-bloqueante con create_task)
+        # Si se activa, delegar al servicio (él valida internamente)
         if self.cog.state.generate_ai_recommendations:
             asyncio.create_task(self.cog.player.recommendation_service.ensure_recommendations())
 

@@ -1,0 +1,61 @@
+schema: spec-driven
+
+context: |
+  Tech stack: Python Discord bot with discord.py, yt-dlp, sqlite3, Hugging Face InferenceClient.
+  Architecture: feature-based folders with partial layering (ui/core/services/infrastructure/app).
+  Testing: no test runner or test suite detected.
+  Style: requirements.txt project, no linter/type-checker/formatter config detected.
+
+strict_tdd: false
+
+testing:
+  strict_tdd: false
+  detected_at: 2026-05-12
+  test_runner:
+    available: false
+    framework: null
+    command: null
+  layers:
+    unit:
+      available: false
+      tool: null
+    integration:
+      available: false
+      tool: null
+    e2e:
+      available: false
+      tool: null
+  coverage:
+    available: false
+    command: null
+  quality:
+    linter:
+      available: false
+      command: null
+    type_checker:
+      available: false
+      command: null
+    formatter:
+      available: false
+      command: null
+
+rules:
+  proposal:
+    - Include rollback plan for risky changes
+    - Identify affected modules/packages
+  specs:
+    - Use Given/When/Then format for scenarios
+    - Use RFC 2119 keywords (MUST, SHALL, SHOULD, MAY)
+  design:
+    - Include sequence diagrams for complex flows
+    - Document architecture decisions with rationale
+  tasks:
+    - Group tasks by phase (infrastructure, implementation, testing)
+    - Use hierarchical numbering (1.1, 1.2, etc.)
+    - Keep tasks small enough to complete in one session
+  apply:
+    - Follow existing code patterns and conventions
+  verify:
+    - Compare implementation against every spec scenario
+  archive:
+    - Warn before merging destructive deltas (large removals)

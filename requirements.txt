@@ -46,10 +46,12 @@ python-dateutil==2.9.0.post0
 python-dotenv==1.2.2
 PyYAML==6.0.3
 realtime==2.30.0
+redis==7.4.0
 requests==2.33.1
 rich==14.3.4
 shellingham==1.5.4
 six==1.17.0
+spotipy==2.26.0
 storage3==2.30.0
 StrEnum==0.4.15
 strictyaml==1.7.3

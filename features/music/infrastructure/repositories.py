@@ -1,8 +1,10 @@
 import sqlite3
 import uuid
-from features.music.types import MusicData
+
+from features.music.config import DB_PATH
+from features.music.domain.state import MusicData
+
 from .database import get_connection
-from features.music.constants import DB_PATH
 
 class PlaylistRepository:
     def __init__(self) -> None:

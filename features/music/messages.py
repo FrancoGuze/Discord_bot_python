@@ -1,0 +1,37 @@
+# Playback messages
+MSG_PLAYLIST_EMPTY = "La playlist esta vacia. Usa el comando add_to_playlist para agregar canciones!"
+MSG_NO_RESULTS = "No se encontraron resultados. Intenta con otra búsqueda."
+MSG_SELECT_ADD = "Selecciona una canción:"
+MSG_SELECT_REMOVE = "Selecciona una cancion para eliminar"
+
+MSG_BOT_REMOVED = "Se quito el bot del canal de voz"
+MSG_START_REQUIRES_VC = "Tienes que estar dentro de un canal de voz para poder iniciar el bot"
+MSG_BOT_STARTED = "Bot de música iniciado"
+
+MSG_SKIPPED = "Se avanzó en la lista"
+MSG_PREV = "Se retrocedió en la lista"
+MSG_NO_ACTIVE_PLAYBACK = "No hay reproducción activa en este momento"
+MSG_TRANSPORT_UNAVAILABLE = "No hay un canal de voz activo"
+
+MSG_LOOP_ON = "Se activo el modo bucle!"
+MSG_LOOP_OFF = "Se desactivo el modo bucle!"
+MSG_SHUFFLE_ON = "Se activo el modo aleatorio!"
+MSG_SHUFFLE_OFF = "Se desactivo el modo aleatorio!"
+
+MSG_PAUSE_RESULT_PAUSED = "Canción pausada"
+MSG_PAUSE_RESULT_RESUMED = "Canción reanudada"
+MSG_PAUSE_RESULT_IDLE = "No hay reproducción activa"
+MSG_PAUSE_RESULT_UNAVAILABLE = "No hay un canal de voz activo"
+
+MSG_UNEXPECTED_ERROR = "Ocurrió un error inesperado. Intentá nuevamente."
+
+# Playlist messages
+MSG_PLAYLIST_SAVED = "Playlist guardada exitosamente"
+MSG_PLAYLIST_DELETED = "Playlist eliminada"
+MSG_PLAYLIST_NOT_FOUND = "Playlist no encontrada"
+MSG_PLAYLIST_EXISTS = "Ya existe una playlist con ese nombre"
+MSG_PLAYLIST_LIST_EMPTY = "No hay playlists guardadas"
+MSG_PLAYLIST_LOADED_REPLACE = "Playlist reemplazada"
+MSG_PLAYLIST_LOADED_APPEND = "Canciones agregadas a la queue"
+MSG_PLAYLIST_MAIN_QUEUE_EMPTY = "La queue está vacía. Agregá canciones antes de guardar."
+MSG_DB_INIT_SUCCESS = "Base de datos inicializada correctamente"

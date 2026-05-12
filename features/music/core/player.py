@@ -6,10 +6,16 @@ import sys
 import uuid
 
 import discord
-import yt_dlp
 
-from ..types import MusicData, PauseResumeResult, PlayerState, TransportResult
+from ..domain.queue import QueueManager
+from ..domain.state import MusicData, PlayerState
+from ..domain.transport import PauseResumeResult, TransportResult
 from ..services.recommendation_service import RecommendationService
+from ..services.youtube_service import YoutubeService
+from ..ui.message_publisher import PlayerMessagePublisher
+from ..ui.playback_ui import PlaybackUIFactory
+from ..ui.playback_views import PlaybackViewFactory
+from ..ui.presenters import PlayerPresenter
 
 
 class MusicPlayerService:
@@ -17,44 +23,17 @@ class MusicPlayerService:
         self.bot = bot
         self.state = state
         self.cog = cog  # Referencia al cog para UI
-        self.yt_multi_opts = {
-            "quiet": True,
-            "noplaylist": True,
-            "extract_flat": True,
-        }
-        self.yt_single_opts = {
-            "format": "bestaudio[ext=webm]/bestaudio/best",
-            "quiet": True,
-            "noplaylist": True,
-            "retries": 3,
-            "fragment_retries": 3,
-            "http_headers": {"User-Agent": "Mozilla/5.0"},
-            "js_runtimes": {"node": {"path": "/usr/bin/node"}},
-            "cookiesfrombrowser": ("brave",),
-        }
+        self.youtube_service = YoutubeService()
+        self.queue_manager = QueueManager(state)
+        self.message_publisher = PlayerMessagePublisher()
+        self.presenter = PlayerPresenter()
+        self.playback_ui = PlaybackUIFactory(cog) if cog else None
+        self.view_factory = PlaybackViewFactory()
         # Servicio de recomendaciones IA
         self.recommendation_service = RecommendationService(self)
 
     async def search_youtube(self, query: str) -> list[MusicData]:
-        def _search(search: str):
-            with yt_dlp.YoutubeDL(self.yt_multi_opts) as ylp:
-                return ylp.extract_info(f"ytsearch4:{search}", download=False)
-
-        search_res = await asyncio.to_thread(_search, query)
-        search_entries = [e for e in search_res.get("entries", []) if e]
-        search_list: list[MusicData] = [
-            {
-                "internal_id": uuid.uuid4(),
-                "title": video["title"][:99],
-                "url": f"https://www.youtube.com/watch?v={video['id']}",
-                "uploader": video["uploader"],
-                "view_count": video["view_count"],
-                "id": video["id"],
-            }
-            for video in search_entries
-        ]
-        search_list.sort(key=lambda x: x["view_count"] or 0, reverse=True)
-        return search_list
+        return await self.youtube_service.search_youtube(query)
 
     async def add_to_playlist(self, music_data: MusicData, source: str = "user") -> bool:
         required = ["internal_id", "title", "uploader", "url"]
@@ -75,15 +54,13 @@ class MusicPlayerService:
             else:
                 self.state.queue.append(music_data)
 
-        # Trigger: verificar si se necesitan recomendaciones IA
-        remaining = len(self.state.queue) - 1 - self.state.current_index
-        if self.state.generate_ai_recommendations and remaining <= 3:
-            asyncio.create_task(self.recommendation_service.ensure_recommendations(
-                count=3,
-                min_user_songs_required=3,
-                remaining_songs_threshold=3,
-                generation_cooldown_seconds=90,
-            ))
+        # Trigger: delegar recomendaciones IA al servicio (él valida internamente)
+        asyncio.create_task(self.recommendation_service.ensure_recommendations(
+            count=3,
+            min_user_songs_required=3,
+            remaining_songs_threshold=3,
+            generation_cooldown_seconds=90,
+        ))
 
         return True
 
@@ -127,25 +104,18 @@ class MusicPlayerService:
                 self.state.current_index = 0
                 self.state.current_song = None
 
-        # Trigger: verificar si se necesitan recomendaciones IA
-        remaining = len(self.state.queue) - 1 - self.state.current_index
-        if self.state.generate_ai_recommendations and remaining <= 3:
-            asyncio.create_task(self.recommendation_service.ensure_recommendations(
-                count=3,
-                min_user_songs_required=3,
-                remaining_songs_threshold=3,
-                generation_cooldown_seconds=90,
-            ))
+        # Trigger: delegar recomendaciones IA al servicio (él valida internamente)
+        asyncio.create_task(self.recommendation_service.ensure_recommendations(
+            count=3,
+            min_user_songs_required=3,
+            remaining_songs_threshold=3,
+            generation_cooldown_seconds=90,
+        ))
 
         return True
 
     def get_audio_url(self, audio_url: str) -> str | None:
-        try:
-            with yt_dlp.YoutubeDL(self.yt_single_opts) as ylp:
-                stream = ylp.extract_info(audio_url, download=False)
-                return stream.get("url")
-        except Exception:
-            return None
+        return self.youtube_service.get_audio_url(audio_url)
 
     def get_audio_track(self, audio_url: str):
         if not audio_url.strip():
@@ -261,8 +231,11 @@ class MusicPlayerService:
         channel = self.state.player_channel or vc.channel.guild.system_channel
         if channel:
             print(f"[play_current] 📢 Publishing embed to channel: {channel}")
-            embed = build_embed()
-            view = build_view()
+            embed = self.build_player_embed() if build_embed is None else build_embed()
+            if build_view is None and self.playback_ui is not None:
+                view = self.playback_ui.build_player_view()
+            else:
+                view = build_view()
             await self._publish_player_message(channel=channel, embed=embed, view=view)
         else:
             print("[play_current] ⚠️ No player_channel, skipping publish")
@@ -295,9 +268,8 @@ class MusicPlayerService:
             self.state.current_song = None
             
             # Publicar embed de fin de playlist
-            from features.music.ui.views import EndQueueView
             end_embed = self.build_end_embed()
-            end_view = EndQueueView(self.cog, vc, build_embed, build_view)
+            end_view = self.view_factory.build_end_queue_view(self.cog, vc, build_embed, build_view)
             await self._publish_player_message(
                 channel=self.state.player_channel,
                 embed=end_embed,
@@ -305,32 +277,24 @@ class MusicPlayerService:
             )
             return
 
-        # Trigger: verificar si se necesitan recomendaciones IA
-        if self.state.generate_ai_recommendations:
-            remaining = len(self.state.queue) - 1 - self.state.current_index
-            print(f"[_after_play] AI trigger check: remaining={remaining}, flag={self.state.generate_ai_recommendations}")
-            if remaining <= 3:
-                asyncio.create_task(self.recommendation_service.ensure_recommendations(
-                    count=3,
-                    min_user_songs_required=3,
-                    remaining_songs_threshold=2,
-                    generation_cooldown_seconds=90,
-                ))
+        # Trigger: delegar recomendaciones IA al servicio (él valida internamente)
+        asyncio.create_task(self.recommendation_service.ensure_recommendations(
+            count=3,
+            min_user_songs_required=3,
+            remaining_songs_threshold=2,
+            generation_cooldown_seconds=90,
+        ))
 
         print("[_after_play] Calling play_current")
         await self.play_current(vc, build_embed, build_view)
 
     async def _publish_player_message(self, channel, embed: discord.Embed, view: discord.ui.View):
-        previous_message = self.state.player_message
-        self.state.player_message = await channel.send(embed=embed, view=view)
-
-        if not previous_message:
-            return
-
-        try:
-            await previous_message.delete()
-        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-            pass
+        await self.message_publisher.publish_player_message(
+            state=self.state,
+            channel=channel,
+            embed=embed,
+            view=view,
+        )
 
     async def play_next(self, vc: discord.VoiceClient, build_embed=None, build_view=None) -> TransportResult:
         print(f"[play_next] Init")
@@ -351,8 +315,7 @@ class MusicPlayerService:
                 if build_embed is None:
                     build_embed = self.build_player_embed
                 if build_view is None:
-                    from features.music.ui.views import PlayerView
-                    build_view = lambda: PlayerView(self.cog)
+                    build_view = self.playback_ui.build_player_view if self.playback_ui is not None else None
                 await self.play_current(vc, build_embed, build_view)
             return TransportResult.ADVANCED
         print("[play_next] No active playback, return NO_ACTIVE_PLAYBACK")
@@ -377,8 +340,7 @@ class MusicPlayerService:
                 if build_embed is None:
                     build_embed = self.build_player_embed
                 if build_view is None:
-                    from features.music.ui.views import PlayerView
-                    build_view = lambda: PlayerView(self.cog)
+                    build_view = self.playback_ui.build_player_view if self.playback_ui is not None else None
                 await self.play_current(vc, build_embed, build_view)
             return TransportResult.REWOUND
         print("[play_prev] No active playback, return NO_ACTIVE_PLAYBACK")
@@ -396,83 +358,20 @@ class MusicPlayerService:
         return PauseResumeResult.IDLE
 
     def rebuild_queue(self, do_shuffle: bool, reset_index: bool = False):
-        if not self.state.main_queue:
-            return
-        if do_shuffle:
-            self.state.queue = random.sample(self.state.main_queue, len(self.state.main_queue))
-        else:
-            self.state.queue = self.state.main_queue.copy()
-        if reset_index:
-            self.state.current_index = 0
+        self.queue_manager.rebuild_queue(do_shuffle=do_shuffle, reset_index=reset_index)
 
     def move_index(self, direction: int = 0) -> MusicData | None:
-        """
-        Función centralizada para mover el índice de reproducción.
-        
-        direction: 0 = mantener índice actual, +1 = siguiente, -1 = anterior
-        
-        Retorna: MusicData de la nueva canción actual o None si no hay canción.
-        """
         print(f"[move_index] Init")
         print(f"[move_index] Params: direction={direction}, current_index={self.state.current_index}, loop={self.state.loop}, shuffle={self.state.shuffle}, queue_len={len(self.state.queue)}")
-        
-        # 1. Validar queue no vacía
-        if not self.state.queue:
-            print("[move_index] Queue vacía, return None")
+        result = self.queue_manager.move_index(direction=direction)
+        if result is None:
+            print("[move_index] End of queue or empty queue, return None")
             return None
-        
-        # 2. Calcular nuevo índice
-        new_index = self.state.current_index + direction
-        
-        # 3. ETAPA 8: Controlar límites CON loop
-        if new_index < 0:
-            new_index = 0
-        if new_index >= len(self.state.queue):
-            if self.state.loop:
-                new_index = 0  # Reiniciar al inicio
-                print(f"[move_index] Loop enabled, resetting to index 0")
-            else:
-                print("[move_index] End of queue (no loop), return None")
-                return None  # Fin de cola
-        
-        # 4. Actualizar índice
-        self.state.current_index = new_index
-        
-        # 5. Actualizar current_song
-        self.state.current_song = self.state.queue[new_index]
-        
-        # 6. Retornar canción
-        print(f"[move_index] Done: new_index={new_index}, song={self.state.current_song.get('title')}")
-        return self.state.current_song
+        print(f"[move_index] Done: new_index={self.state.current_index}, song={self.state.current_song.get('title')}")
+        return result
 
     def build_player_embed(self):
-        if not self.state.queue:
-            return discord.Embed(title="No hay canciones en la playlist", color=discord.Color.red())
-
-        # ETAPA 7: Usar current_song directamente
-        song = self.state.current_song
-        if not song:
-            return discord.Embed(title="No hay canción reproduciéndose", color=discord.Color.red())
-
-        embed = discord.Embed(
-            title=song.get("title", "Unknown"),
-            description=f"👤 {song.get('uploader', 'Unknown')}",
-            color=discord.Color.green(),
-        )
-
-        # Si es recomendación de IA, agregar un field
-        if song.get("source") == "ai":
-            embed.add_field(name="💡 Recomendación IA", value="Esta canción fue sugerida por inteligencia artificial", inline=False)
-
-        thumbnail = f"https://img.youtube.com/vi/{song.get('id')}/hqdefault.jpg"
-        embed.set_thumbnail(url=thumbnail)
-        embed.set_footer(text=f"Canción {self.state.current_index + 1} de {len(self.state.queue)}")
-        return embed
+        return self.presenter.build_player_embed(self.state)
 
     def build_end_embed(self) -> discord.Embed:
-        """Embed mostrado cuando termina la cola de reproducción."""
-        return discord.Embed(
-            title="🏁 No hay más canciones",
-            description="La playlist ha terminado. ¿Qué quieres hacer?",
-            color=discord.Color.yellow()
-        )
+        return self.presenter.build_end_embed()

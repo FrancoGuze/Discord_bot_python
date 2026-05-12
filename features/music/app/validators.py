@@ -3,6 +3,8 @@ from __future__ import annotations
 import discord
 from discord import Interaction
 
+from shared.discord.responders import send_interaction_message
+
 from ..types import IsBotInVc, IsUserInVc
 
 
@@ -34,3 +36,13 @@ def validate_interaction(interaction: Interaction) -> tuple[bool, str | discord.
         return False, "Debes estar en el mismo canal que el bot"
 
     return True, vc
+
+
+async def validate_and_respond(interaction: Interaction) -> tuple[bool, discord.VoiceClient | None]:
+    """Validate interaction and respond with error message if invalid.
+    Returns (valid, voice_client)."""
+    valid, result = validate_interaction(interaction)
+    if not valid:
+        await send_interaction_message(interaction, result, ephemeral=True)
+        return False, None
+    return True, result

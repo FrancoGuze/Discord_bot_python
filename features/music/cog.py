@@ -4,11 +4,9 @@ import discord
 from discord import Interaction, app_commands
 from discord.ext import commands
 
-from shared.discord.responders import send_interaction_message
-from .app.validators import is_bot_in_vc, is_user_in_vc, validate_interaction
 from .core.player import MusicPlayerService
+from .domain.state import PlayerState
 from .infrastructure.repositories import PlaylistRepository
-from .types import PlayerState
 from .ui import commands as music_commands
 
 
@@ -28,34 +26,6 @@ class Music(commands.Cog):
     async def on_ready(self):
         print("Music cog is up!")
         print(f"Music cog commmands: {len(self.__cog_app_commands__)}")
-
-    def is_user_in_vc(self, interaction: Interaction):
-        print(f"[IS_USER_IN_VC] Init")
-        result = is_user_in_vc(interaction)
-        print(f"[IS_USER_IN_VC] Done: user_in_vc={result.get('user_in_vc')}")
-        return result
-
-    def is_bot_in_vc(self, interaction: Interaction):
-        print(f"[IS_BOT_IN_VC] Init")
-        result = is_bot_in_vc(interaction)
-        print(f"[IS_BOT_IN_VC] Done: bot_in_vc={result.get('bot_in_vc')}")
-        return result
-
-    def validate_interaction(self, interaction: Interaction):
-        print(f"[VALIDATE_INTERACTION] Init")
-        result = validate_interaction(interaction)
-        print(f"[VALIDATE_INTERACTION] Done: valid={result[0]}")
-        return result
-
-    async def validate_and_respond(self, interaction: Interaction):
-        print(f"[VALIDATE_AND_RESPOND] Init")
-        valid, result = self.validate_interaction(interaction)
-        if not valid:
-            await send_interaction_message(interaction, result, ephemeral=True)
-            print(f"[VALIDATE_AND_RESPOND] Done: invalid, sent message")
-            return False, None
-        print(f"[VALIDATE_AND_RESPOND] Done: valid")
-        return True, result
 
     async def add_move_bot(self, channel: discord.abc.Connectable, vc: discord.VoiceClient | None = None):
         print(f"[ADD_MOVE_BOT] Init")

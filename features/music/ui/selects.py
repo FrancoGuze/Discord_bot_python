@@ -5,7 +5,8 @@ import discord
 from discord import Interaction, SelectOption
 
 
-from ..types import MusicData
+from ..domain.state import MusicData
+from ..app.validators import validate_interaction
 
 if TYPE_CHECKING:
     from ..cog import Music
@@ -45,7 +46,7 @@ class OptionsList(discord.ui.Select):
                 embed.add_field(name="Reproducciones", value=f"{int(music_data.get("view_count")):,}")
                 embed.set_footer(text="✅ Agregada correctamente")
                 await interaction.response.edit_message(content=None, embed=embed, view=None)
-                valid, vc = self.cog.validate_interaction(interaction=interaction)
+                valid, vc = validate_interaction(interaction=interaction)
                 if valid and not vc.is_playing() and not vc.is_paused():
                     print(f"[OPTIONS_LIST] Done: playing newly added song")
                     await self.cog.player.play_current(vc=vc,build_embed=self.cog.player.build_player_embed, build_view=lambda : PlayerView(self.cog))
@@ -68,4 +69,3 @@ class OptionsList(discord.ui.Select):
 
             embed.set_thumbnail(url=music_thumb)
             await interaction.response.edit_message(content=None, embed=embed, view=None)
-

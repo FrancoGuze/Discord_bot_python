@@ -10,7 +10,7 @@ import yt_dlp
 import uuid
 from huggingface_hub import InferenceClient
 
-from ..types import MusicData
+from ..domain.state import MusicData
 
 if TYPE_CHECKING:
     from ..core.player import MusicPlayerService
