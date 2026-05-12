@@ -5,6 +5,10 @@ from .database import get_connection
 from features.music.constants import DB_PATH
 
 class PlaylistRepository:
+    def __init__(self) -> None:
+        # Garantizar schema al iniciar para evitar
+        # OperationalError: no such table: playlists
+        self.tables_creation()
     
     def _connect(self) -> sqlite3.Connection:
         return get_connection(DB_PATH)
@@ -180,14 +184,14 @@ class PlaylistRepository:
         with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute("""
-            CREATE TABLE playlists (
+            CREATE TABLE IF NOT EXISTS playlists (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
             """)
             cursor.execute("""
-            CREATE TABLE playlist_songs (
+            CREATE TABLE IF NOT EXISTS playlist_songs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
 
     playlist_id TEXT NOT NULL,
@@ -206,3 +210,4 @@ class PlaylistRepository:
         ON DELETE CASCADE
 );
             """)
+            conn.commit()

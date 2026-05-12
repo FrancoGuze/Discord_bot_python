@@ -249,10 +249,13 @@ class MusicPlayerService:
             future = asyncio.run_coroutine_threadsafe(self._after_play(vc, build_embed, build_view), self.bot.loop)
             future.result()
 
-        # --- 10. Stop si está reproduciendo ---
+        # --- 10. Guard: no interrumpir reproducción activa ---
+        # IMPORTANTE: cortar acá evita el loop de
+        # stop() -> after() -> _after_play() -> play_current()
+        # que estaba saltando canciones rápidamente.
         if vc.is_playing() or vc.is_paused():
-            print("[play_current] ⚠️ VC already playing/paused, calling vc.stop()")
-            vc.stop()
+            print("[play_current] ⚠️ VC already playing/paused, skipping play_current to avoid forced stop")
+            return
 
         # --- 11. Publicar embed ---
         channel = self.state.player_channel or vc.channel.guild.system_channel
@@ -301,6 +304,19 @@ class MusicPlayerService:
                 view=end_view
             )
             return
+
+        # Trigger: verificar si se necesitan recomendaciones IA
+        if self.state.generate_ai_recommendations:
+            remaining = len(self.state.queue) - 1 - self.state.current_index
+            print(f"[_after_play] AI trigger check: remaining={remaining}, flag={self.state.generate_ai_recommendations}")
+            if remaining <= 3:
+                asyncio.create_task(self.recommendation_service.ensure_recommendations(
+                    count=3,
+                    min_user_songs_required=3,
+                    remaining_songs_threshold=2,
+                    generation_cooldown_seconds=90,
+                ))
+
         print("[_after_play] Calling play_current")
         await self.play_current(vc, build_embed, build_view)
 
@@ -460,4 +476,3 @@ class MusicPlayerService:
             description="La playlist ha terminado. ¿Qué quieres hacer?",
             color=discord.Color.yellow()
         )
-

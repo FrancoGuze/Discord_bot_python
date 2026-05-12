@@ -97,6 +97,14 @@ class RecommendationService:
             generation_cooldown_seconds: Cooldown entre generaciones.
                 Si es None, usa la configuración por defecto del servicio.
         """
+        print(
+            "[AI_RECOMMENDATIONS] Init: "
+            f"count={count}, "
+            f"min_user_songs_required={min_user_songs_required}, "
+            f"remaining_songs_threshold={remaining_songs_threshold}, "
+            f"generation_cooldown_seconds={generation_cooldown_seconds}"
+        )
+
         # Normalizar count para mantener compatibilidad y evitar requests inválidos
         if count < 1:
             count = 1
@@ -117,18 +125,40 @@ class RecommendationService:
         if generation_cooldown_seconds < 0:
             generation_cooldown_seconds = 0
 
+        print(
+            "[AI_RECOMMENDATIONS] Params resolved: "
+            f"count={count}, "
+            f"min_user_songs_required={min_user_songs_required}, "
+            f"remaining_songs_threshold={remaining_songs_threshold}, "
+            f"generation_cooldown_seconds={generation_cooldown_seconds}"
+        )
+
         # Validar flag aktiviert
+        print(
+            "[AI_RECOMMENDATIONS] Validation(feature_flag): "
+            f"generate_ai_recommendations={self.player_service.state.generate_ai_recommendations}"
+        )
         if not self.player_service.state.generate_ai_recommendations:
             print("[AI_RECOMMENDATIONS] Skip: feature desactivada")
             return
 
         # Evitar generar mientras dure el cooldown
+        print(
+            "[AI_RECOMMENDATIONS] Validation(cooldown): "
+            f"generation_cooldown_seconds={generation_cooldown_seconds}, "
+            f"last_generation_at={self._last_generation_at}"
+        )
         if self._is_in_cooldown(generation_cooldown_seconds):
             print("[AI_RECOMMENDATIONS] Skip: cooldown activo")
             return
 
         # Generar solo cuando la cola está baja
         remaining_songs = self._remaining_songs()
+        print(
+            "[AI_RECOMMENDATIONS] Validation(remaining_songs): "
+            f"remaining_songs={remaining_songs}, "
+            f"remaining_songs_threshold={remaining_songs_threshold}"
+        )
         if remaining_songs > remaining_songs_threshold:
             print(
                 f"[AI_RECOMMENDATIONS] Skip: remaining_songs={remaining_songs} "
@@ -137,6 +167,10 @@ class RecommendationService:
             return
 
         # Evitar ejecuciones simultáneas
+        print(
+            "[AI_RECOMMENDATIONS] Validation(is_generating): "
+            f"is_generating={self._is_generating}"
+        )
         if self._is_generating:
             print("[AI_RECOMMENDATIONS] Skip: generación en curso")
             return
@@ -148,6 +182,11 @@ class RecommendationService:
         ]
 
         # Validar mínimo de canciones de usuario
+        print(
+            "[AI_RECOMMENDATIONS] Validation(user_songs): "
+            f"user_songs={len(user_songs)}, "
+            f"min_user_songs_required={min_user_songs_required}"
+        )
         if len(user_songs) < min_user_songs_required:
             print(
                 f"[AI_RECOMMENDATIONS] Skip: user_songs={len(user_songs)} "
@@ -162,6 +201,10 @@ class RecommendationService:
             await self._generate_and_add_recommendations(user_songs, count=count)
             self._last_generation_at = time.monotonic()
             print("[AI_RECOMMENDATIONS] Generation completed")
+        except Exception as e:
+            print(f"[AI_RECOMMENDATIONS] Error during generation: {e}")
+            self._is_generating = False
+
         finally:
             # Liberar lock
             self._is_generating = False
