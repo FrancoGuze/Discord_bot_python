@@ -37,3 +37,5 @@ class PlayerState:
     player_channel: discord.abc.Messageable | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     generate_ai_recommendations: bool = False
+    # Cache en memoria de vibes por usuario (persistido via VibeRepository)
+    user_vibes: dict[int, str] = field(default_factory=dict)

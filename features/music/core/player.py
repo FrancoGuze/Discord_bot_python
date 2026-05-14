@@ -10,6 +10,7 @@ import discord
 from ..domain.queue import QueueManager
 from ..domain.state import MusicData, PlayerState
 from ..domain.transport import PauseResumeResult, TransportResult
+from ..services.lastfm_service import LastFmService
 from ..services.recommendation_service import RecommendationService
 from ..services.youtube_service import YoutubeService
 from ..ui.message_publisher import PlayerMessagePublisher
@@ -19,7 +20,7 @@ from ..ui.presenters import PlayerPresenter
 
 
 class MusicPlayerService:
-    def __init__(self, bot, state: PlayerState, cog=None):
+    def __init__(self, bot, state: PlayerState, cog=None, lastfm_service: LastFmService | None = None, vibe_repo=None):
         self.bot = bot
         self.state = state
         self.cog = cog  # Referencia al cog para UI
@@ -29,8 +30,8 @@ class MusicPlayerService:
         self.presenter = PlayerPresenter()
         self.playback_ui = PlaybackUIFactory(cog) if cog else None
         self.view_factory = PlaybackViewFactory()
-        # Servicio de recomendaciones IA
-        self.recommendation_service = RecommendationService(self)
+        # Servicio de recomendaciones IA con cascada Last.fm
+        self.recommendation_service = RecommendationService(self, lastfm_service=lastfm_service, vibe_repo=vibe_repo)
 
     async def search_youtube(self, query: str) -> list[MusicData]:
         return await self.youtube_service.search_youtube(query)
@@ -259,6 +260,16 @@ class MusicPlayerService:
             self.state.is_skipping = False
             return
 
+        # Trigger: delegar recomendaciones IA ANTES de avanzar el índice.
+        # Esto garantiza que incluso si la queue está por vaciarse,
+        # se dispare la generación de canciones nuevas.
+        asyncio.create_task(self.recommendation_service.ensure_recommendations(
+            count=3,
+            min_user_songs_required=3,
+            remaining_songs_threshold=2,
+            generation_cooldown_seconds=90,
+        ))
+
         # Avanzar usando move_index
         print("[_after_play] Calling move_index(+1)")
         next_song = self.move_index(+1)
@@ -276,14 +287,6 @@ class MusicPlayerService:
                 view=end_view
             )
             return
-
-        # Trigger: delegar recomendaciones IA al servicio (él valida internamente)
-        asyncio.create_task(self.recommendation_service.ensure_recommendations(
-            count=3,
-            min_user_songs_required=3,
-            remaining_songs_threshold=2,
-            generation_cooldown_seconds=90,
-        ))
 
         print("[_after_play] Calling play_current")
         await self.play_current(vc, build_embed, build_view)

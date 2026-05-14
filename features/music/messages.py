@@ -35,3 +35,10 @@ MSG_PLAYLIST_LOADED_REPLACE = "Playlist reemplazada"
 MSG_PLAYLIST_LOADED_APPEND = "Canciones agregadas a la queue"
 MSG_PLAYLIST_MAIN_QUEUE_EMPTY = "La queue está vacía. Agregá canciones antes de guardar."
 MSG_DB_INIT_SUCCESS = "Base de datos inicializada correctamente"
+
+# Vibe messages
+MSG_VIBE_SET = "Vibe configurado: {vibe}"
+MSG_VIBE_CLEARED = "Vibe eliminado"
+MSG_VIBE_CURRENT = "Tu vibe actual: {vibe}"
+MSG_VIBE_NOT_SET = "No tenés un vibe configurado. Usá /set_vibe para establecer uno."
+MSG_VIBE_TOO_LONG = "El vibe es muy largo. Máximo 100 caracteres."

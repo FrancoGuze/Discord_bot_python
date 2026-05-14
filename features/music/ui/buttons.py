@@ -109,8 +109,11 @@ class RestartQueueButton(discord.ui.Button):
         await self.cog.player.play_current(self.vc, self.build_embed, self.build_view)
         print(f"[RESTART_QUEUE_BUTTON] Done: restarting playback")
         
-        # Eliminar el mensaje de fin de playlist
-        await interaction.message.delete()
+        # Eliminar el mensaje de fin de playlist (puede ya no existir)
+        try:
+            await interaction.message.delete()
+        except discord.NotFound:
+            pass  # El mensaje fue eliminado o expiró, no es un error
 
 
 class LoadRandomPlaylistButton(discord.ui.Button):
@@ -148,8 +151,11 @@ class LoadRandomPlaylistButton(discord.ui.Button):
         await self.cog.player.play_current(self.vc, self.build_embed, self.build_view)
         print(f"[LOAD_RANDOM_PLAYLIST_BUTTON] Done")
 
-        # Eliminar el mensaje de fin de playlist
-        await interaction.message.delete()
+        # Eliminar el mensaje de fin de playlist (puede ya no existir)
+        try:
+            await interaction.message.delete()
+        except discord.NotFound:
+            pass  # El mensaje fue eliminado o expiró, no es un error
 
 
 class AIRecommendationsButton(discord.ui.Button):

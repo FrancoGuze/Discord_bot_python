@@ -7,6 +7,8 @@ from discord.ext import commands
 from .core.player import MusicPlayerService
 from .domain.state import PlayerState
 from .infrastructure.repositories import PlaylistRepository
+from .infrastructure.vibe_repository import VibeRepository
+from .services.lastfm_service import LastFmService
 from .ui import commands as music_commands
 
 
@@ -14,7 +16,9 @@ class Music(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self.state = PlayerState()
-        self.player = MusicPlayerService(bot=bot, state=self.state, cog=self)
+        self.lastfm_service = LastFmService()
+        self.vibe_repo = VibeRepository()
+        self.player = MusicPlayerService(bot=bot, state=self.state, cog=self, lastfm_service=self.lastfm_service, vibe_repo=self.vibe_repo)
         self.repo = PlaylistRepository()
         
         # Estado de playlists en memoria
@@ -115,6 +119,28 @@ class Music(commands.Cog):
     @app_commands.command(name="db_init", description="Inicializa la base de datos")
     async def init_db(self, interaction: Interaction):
         await music_commands.db_init(self, interaction)
+
+    @app_commands.command(name="set_vibe", description="Configura tu vibe musical para las recomendaciones")
+    @app_commands.describe(vibe="Descripción de tu gusto musical (máximo 100 caracteres)")
+    async def set_vibe(self, interaction: Interaction, vibe: str):
+        from features.music.app.use_cases.set_vibe import SetVibeUseCase
+        use_case = SetVibeUseCase()
+        result = use_case.execute(self, interaction.user.id, vibe)
+        await interaction.response.send_message(result.message, ephemeral=True)
+
+    @app_commands.command(name="clear_vibe", description="Elimina tu vibe musical configurado")
+    async def clear_vibe(self, interaction: Interaction):
+        from features.music.app.use_cases.clear_vibe import ClearVibeUseCase
+        use_case = ClearVibeUseCase()
+        result = use_case.execute(self, interaction.user.id)
+        await interaction.response.send_message(result.message, ephemeral=True)
+
+    @app_commands.command(name="get_vibe", description="Muestra tu vibe musical actual")
+    async def get_vibe(self, interaction: Interaction):
+        from features.music.app.use_cases.get_vibe import GetVibeUseCase
+        use_case = GetVibeUseCase()
+        result = use_case.execute(self, interaction.user.id)
+        await interaction.response.send_message(result.message, ephemeral=True)
 
 
 async def setup(bot: commands.Bot):
