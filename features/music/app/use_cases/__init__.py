@@ -1,4 +1,6 @@
 from .alternate_loop import AlternateLoopUseCase
+from .load_favourites import LoadFavouritesResult, LoadFavouritesUseCase
+from .toggle_favourite import ToggleFavouriteUseCase
 from .alternate_shuffle import AlternateShuffleUseCase
 from .alternate_song import AlternateSongUseCase
 from .db_init import DbInitUseCase
@@ -21,6 +23,8 @@ __all__ = [
     "AlternateSongUseCase",
     "DbInitUseCase",
     "DisconnectUseCase",
+    "LoadFavouritesResult",
+    "LoadFavouritesUseCase",
     "PlaylistDeleteUseCase",
     "PlaylistListUseCase",
     "PlaylistLoadResult",
@@ -35,5 +39,6 @@ __all__ = [
     "SeePlaylistUseCase",
     "SkipSongUseCase",
     "StartPlaybackUseCase",
+    "ToggleFavouriteUseCase",
     "VolumeControlUseCase",
 ]

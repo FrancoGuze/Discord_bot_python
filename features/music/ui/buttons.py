@@ -239,3 +239,36 @@ class AIRecommendationsButton(discord.ui.Button):
         # Actualizar la view (mismo patrón que Loop y Shuffle)
         from .views import PlayerView
         await interaction.response.edit_message(embed=self.cog.player.build_player_embed(), view=PlayerView(self.cog))
+
+
+class FavouriteButton(discord.ui.Button):
+    """Toggle favourite for the current song."""
+
+    def __init__(self, cog):
+        self.cog = cog
+        current_song = cog.state.current_song
+        is_fav = False
+        if current_song and current_song.get("id"):
+            is_fav = cog.favourite_repo.is_favourited(current_song.get("id", ""))
+        emoji = "❤️" if is_fav else "🤍"
+        super().__init__(emoji=emoji, style=discord.ButtonStyle.secondary)
+
+    async def callback(self, interaction: Interaction):
+        print(f"[FAVOURITE_BUTTON] Init")
+        from ..app.use_cases.toggle_favourite import ToggleFavouriteUseCase
+        from .views import PlayerView
+
+        use_case = ToggleFavouriteUseCase()
+        result, message = use_case.execute(self.cog)
+
+        # Re-render the view with updated favourite state
+        await interaction.response.edit_message(
+            embed=self.cog.player.build_player_embed(),
+            view=PlayerView(self.cog),
+        )
+
+        # Send feedback ephemeral
+        try:
+            await interaction.followup.send(message, ephemeral=True)
+        except Exception:
+            pass

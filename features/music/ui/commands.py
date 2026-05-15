@@ -246,3 +246,24 @@ async def set_volume(cog: "Music", interaction: Interaction, volume: int):
     print(f"[SET_VOLUME] Done: result={result}")
 
     await interaction.followup.send(result_message, ephemeral=True)
+
+
+async def cargar_favoritos(cog: "Music", interaction: Interaction, replace: bool = True):
+    """Handle /cargar_favoritos slash command. Loads favourites into queue."""
+    print(f"[CARGAR_FAVORITOS] Init: replace={replace}")
+    from ..app.use_cases.load_favourites import LoadFavouritesUseCase
+
+    use_case = LoadFavouritesUseCase()
+    result = use_case.execute(cog, replace=replace)
+    print(f"[CARGAR_FAVORITOS] Done: success={result.success}, count={result.songs_count}")
+
+    if not result.success:
+        await interaction.response.send_message(result.message, ephemeral=True)
+        return
+
+    await interaction.response.send_message(result.message)
+
+    if replace and result.songs_count > 0:
+        vc = interaction.guild.voice_client if interaction.guild else None
+        if vc:
+            await cog.player.play_current(vc, cog.player.build_player_embed, None)

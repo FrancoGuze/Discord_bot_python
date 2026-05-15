@@ -8,6 +8,7 @@ from .core.player import MusicPlayerService
 from .domain.state import PlayerState
 from .infrastructure.repositories import PlaylistRepository
 from .infrastructure.vibe_repository import VibeRepository
+from .infrastructure.favourite_repository import FavouriteRepository
 from .services.lastfm_service import LastFmService
 from .ui import commands as music_commands
 
@@ -18,6 +19,7 @@ class Music(commands.Cog):
         self.state = PlayerState()
         self.lastfm_service = LastFmService()
         self.vibe_repo = VibeRepository()
+        self.favourite_repo = FavouriteRepository()
         self.player = MusicPlayerService(bot=bot, state=self.state, cog=self, lastfm_service=self.lastfm_service, vibe_repo=self.vibe_repo)
         self.repo = PlaylistRepository()
         
@@ -146,6 +148,12 @@ class Music(commands.Cog):
     @app_commands.describe(volume="Volumen de 0 a 100")
     async def set_volume_cmd(self, interaction: Interaction, volume: app_commands.Range[int, 0, 100]):
         await music_commands.set_volume(self, interaction, volume)
+
+    @app_commands.command(name="cargar_favoritos", description="Carga las canciones favoritas en la queue")
+    @app_commands.describe(replace="Reemplazar la queue actual (True) o agregar al final (False)")
+    async def cargar_favoritos_cmd(self, interaction: Interaction, replace: bool = True):
+        from .ui import commands as music_commands
+        await music_commands.cargar_favoritos(self, interaction, replace)
 
 
 async def setup(bot: commands.Bot):

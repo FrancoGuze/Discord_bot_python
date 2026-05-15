@@ -23,3 +23,12 @@ class VolumeResult(str, Enum):
     ALREADY_MIN = "already_min"
     IDLE = "idle"
     UNAVAILABLE = "unavailable"
+
+
+class FavouriteResult(str, Enum):
+    ADDED = "added"
+    REMOVED = "removed"
+    ALREADY_EXISTS = "already_exists"
+    NOT_FOUND = "not_found"
+    NO_SONG = "no_song"
+    UNAVAILABLE = "unavailable"
