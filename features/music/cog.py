@@ -155,6 +155,16 @@ class Music(commands.Cog):
         from .ui import commands as music_commands
         await music_commands.cargar_favoritos(self, interaction, replace)
 
+    @app_commands.command(name="favoritos", description="Ver la lista de canciones favoritas")
+    async def ver_favoritos_cmd(self, interaction: Interaction):
+        from .ui import commands as music_commands
+        await music_commands.ver_favoritos(self, interaction)
+
+    @app_commands.command(name="sacar_favorito", description="Eliminar una canción de favoritos")
+    async def sacar_favorito_cmd(self, interaction: Interaction):
+        from .ui import commands as music_commands
+        await music_commands.sacar_favorito(self, interaction)
+
 
 async def setup(bot: commands.Bot):
     print("Music cog setup")

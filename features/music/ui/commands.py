@@ -267,3 +267,45 @@ async def cargar_favoritos(cog: "Music", interaction: Interaction, replace: bool
         vc = interaction.guild.voice_client if interaction.guild else None
         if vc:
             await cog.player.play_current(vc, cog.player.build_player_embed, None)
+
+
+async def ver_favoritos(cog: "Music", interaction: Interaction):
+    """Handle /favoritos slash command. Show list of favourite songs."""
+    print(f"[VER_FAVORITOS] Init")
+    from ..app.use_cases.see_favourites import SeeFavouritesUseCase
+    use_case = SeeFavouritesUseCase()
+    has_songs, result = use_case.execute(cog)
+    if not has_songs:
+        print(f"[VER_FAVORITOS] Done: empty")
+        await interaction.response.send_message(result)
+        return
+    print(f"[VER_FAVORITOS] Done: {result.count(chr(10)) + 1} songs")
+    await interaction.response.send_message(result)
+
+
+async def sacar_favorito(cog: "Music", interaction: Interaction):
+    """Handle /sacar_favorito slash command. Remove a song from favourites via select."""
+    print(f"[SACAR_FAVORITO] Init")
+    try:
+        await interaction.response.defer()
+        from ..app.use_cases.prepare_remove_favourite import PrepareRemoveFavouriteUseCase
+        from ..ui.favourite_selects import FavouriteRemoveSelect
+        from ..ui.views import OptionsMusicView
+        from ...messages import MSG_FAVOURITE_REMOVE_SELECT
+
+        use_case = PrepareRemoveFavouriteUseCase()
+        result = use_case.execute(cog)
+        if not result.has_songs:
+            await interaction.followup.send("No hay canciones en favoritos")
+            return
+
+        # Create a simple view with just the select
+        view = discord.ui.View(timeout=45)
+        view.add_item(FavouriteRemoveSelect(cog=cog, options_list=result.songs))
+        print(f"[SACAR_FAVORITO] Done: {len(result.songs)} options")
+        await interaction.followup.send(MSG_FAVOURITE_REMOVE_SELECT, view=view)
+    except Exception as e:
+        print(f"[SACAR_FAVORITO] Error: {e}")
+        from shared.discord.responders import send_interaction_message
+        from ...messages import MSG_UNEXPECTED_ERROR
+        await send_interaction_message(interaction, MSG_UNEXPECTED_ERROR, ephemeral=True)

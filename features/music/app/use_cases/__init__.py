@@ -9,9 +9,11 @@ from .playlist_delete import PlaylistDeleteUseCase
 from .playlist_list import PlaylistListUseCase
 from .playlist_load import PlaylistLoadUseCase, PlaylistLoadResult
 from .playlist_save import PlaylistSaveUseCase, PlaylistSaveResult
+from .prepare_remove_favourite import PrepareRemoveFavouriteUseCase, RemoveFavouritePrepareResult
 from .prepare_remove_song import PrepareRemoveSongUseCase, RemoveSongPrepareResult
 from .prev_song import PrevSongUseCase
 from .search_and_add import SearchAndAddUseCase, SearchResult
+from .see_favourites import SeeFavouritesUseCase
 from .see_playlist import SeePlaylistUseCase
 from .skip_song import SkipSongUseCase
 from .start_playback import StartPlaybackUseCase
@@ -31,11 +33,14 @@ __all__ = [
     "PlaylistLoadUseCase",
     "PlaylistSaveResult",
     "PlaylistSaveUseCase",
+    "PrepareRemoveFavouriteUseCase",
     "PrepareRemoveSongUseCase",
     "PrevSongUseCase",
+    "RemoveFavouritePrepareResult",
     "RemoveSongPrepareResult",
     "SearchAndAddUseCase",
     "SearchResult",
+    "SeeFavouritesUseCase",
     "SeePlaylistUseCase",
     "SkipSongUseCase",
     "StartPlaybackUseCase",
