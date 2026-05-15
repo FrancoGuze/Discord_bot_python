@@ -48,6 +48,17 @@ async def validate_and_respond(interaction: Interaction) -> tuple[bool, discord.
     return True, result
 
 
+def validate_vc(interaction: Interaction) -> tuple[bool, discord.VoiceClient | None, str]:
+    """Pure validation — no Discord response. Returns (valid, voice_client, error_message).
+    The caller is responsible for responding to the interaction."""
+    valid, result = validate_interaction(interaction)
+    if not valid:
+        # result is an error message string
+        return False, None, result
+    # result is the voice client
+    return True, result, ""
+
+
 def validate_playback_active(vc: discord.VoiceClient | None) -> bool:
     """Check that the voice client is actively playing or paused."""
     if not vc:

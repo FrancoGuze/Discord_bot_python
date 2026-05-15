@@ -4,7 +4,7 @@ import asyncio
 import discord
 from discord import Interaction
 
-from ..app.validators import validate_and_respond
+from ..app.validators import validate_and_respond, validate_vc
 
 
 class NextButton(discord.ui.Button):
@@ -98,9 +98,23 @@ class VolumeUpButton(discord.ui.Button):
     async def callback(self, interaction: Interaction):
         print(f"[VOLUME_UP_BUTTON] Init")
         from ..app.use_cases.volume_control import VolumeControlUseCase
+        from ..app.validators import validate_vc
+        from .views import PlayerView
+
+        valid, vc, error = validate_vc(interaction)
+        if not valid:
+            await interaction.response.send_message(error, ephemeral=True)
+            return
+
         use_case = VolumeControlUseCase()
-        await use_case.execute(self.cog, interaction, direction=+1)
-        print(f"[VOLUME_UP_BUTTON] Done")
+        result, message = use_case.execute(self.cog, vc, direction=+1)
+        print(f"[VOLUME_UP_BUTTON] Done: {result}")
+
+        # Update the player embed to reflect new volume
+        await interaction.response.edit_message(
+            embed=self.cog.player.build_player_embed(),
+            view=PlayerView(self.cog),
+        )
 
 
 class VolumeDownButton(discord.ui.Button):
@@ -112,37 +126,23 @@ class VolumeDownButton(discord.ui.Button):
     async def callback(self, interaction: Interaction):
         print(f"[VOLUME_DOWN_BUTTON] Init")
         from ..app.use_cases.volume_control import VolumeControlUseCase
+        from ..app.validators import validate_vc
+        from .views import PlayerView
+
+        valid, vc, error = validate_vc(interaction)
+        if not valid:
+            await interaction.response.send_message(error, ephemeral=True)
+            return
+
         use_case = VolumeControlUseCase()
-        await use_case.execute(self.cog, interaction, direction=-1)
-        print(f"[VOLUME_DOWN_BUTTON] Done")
+        result, message = use_case.execute(self.cog, vc, direction=-1)
+        print(f"[VOLUME_DOWN_BUTTON] Done: {result}")
 
-
-class SeekForwardButton(discord.ui.Button):
-    def __init__(self, cog):
-        self.cog = cog
-        super().__init__(emoji="⏩", style=discord.ButtonStyle.secondary)
-
-    async def callback(self, interaction: Interaction):
-        print(f"[SEEK_FORWARD_BUTTON] Init")
-        await interaction.response.defer()
-        from ..app.use_cases.seek_control import SeekControlUseCase
-        use_case = SeekControlUseCase()
-        await use_case.execute(self.cog, interaction, direction=+1)
-        print(f"[SEEK_FORWARD_BUTTON] Done")
-
-
-class SeekBackwardButton(discord.ui.Button):
-    def __init__(self, cog):
-        self.cog = cog
-        super().__init__(emoji="⏪", style=discord.ButtonStyle.secondary)
-
-    async def callback(self, interaction: Interaction):
-        print(f"[SEEK_BACKWARD_BUTTON] Init")
-        await interaction.response.defer()
-        from ..app.use_cases.seek_control import SeekControlUseCase
-        use_case = SeekControlUseCase()
-        await use_case.execute(self.cog, interaction, direction=-1)
-        print(f"[SEEK_BACKWARD_BUTTON] Done")
+        # Update the player embed to reflect new volume
+        await interaction.response.edit_message(
+            embed=self.cog.player.build_player_embed(),
+            view=PlayerView(self.cog),
+        )
 
 
 class RestartQueueButton(discord.ui.Button):

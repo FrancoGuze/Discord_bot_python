@@ -42,5 +42,3 @@ class PlayerState:
     user_vibes: dict[int, str] = field(default_factory=dict)
     # Track controls
     volume: float = 0.5
-    playback_start_time: float | None = None
-    seek_offset: float = 0.0

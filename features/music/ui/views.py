@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from discord.ui import View
 
-from .buttons import LoopButton, NextButton, PauseResumeButton, PrevButton, ShuffleButton, RestartQueueButton, LoadRandomPlaylistButton, AIRecommendationsButton, VolumeUpButton, VolumeDownButton, SeekForwardButton, SeekBackwardButton
+from .buttons import LoopButton, NextButton, PauseResumeButton, PrevButton, ShuffleButton, RestartQueueButton, LoadRandomPlaylistButton, AIRecommendationsButton, VolumeUpButton, VolumeDownButton
 from .selects import OptionsList
 
 
@@ -16,11 +16,9 @@ class PlayerView(View):
     def __init__(self, cog):
         super().__init__(timeout=None)
         # Row 1: Transport controls
-        self.add_item(SeekBackwardButton(cog))
         self.add_item(PrevButton(cog))
         self.add_item(PauseResumeButton(cog))
         self.add_item(NextButton(cog))
-        self.add_item(SeekForwardButton(cog))
         # Row 2: Volume + mode controls
         self.add_item(VolumeDownButton(cog))
         self.add_item(VolumeUpButton(cog))

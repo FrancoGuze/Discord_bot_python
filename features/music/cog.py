@@ -147,11 +147,6 @@ class Music(commands.Cog):
     async def set_volume_cmd(self, interaction: Interaction, volume: app_commands.Range[int, 0, 100]):
         await music_commands.set_volume(self, interaction, volume)
 
-    @app_commands.command(name="seek", description="Salta a una posición específica de la canción actual (en segundos)")
-    @app_commands.describe(seconds="Posición en segundos desde el inicio")
-    async def seek_cmd(self, interaction: Interaction, seconds: app_commands.Range[int, 0, 9999]):
-        await music_commands.seek(self, interaction, seconds)
-
 
 async def setup(bot: commands.Bot):
     print("Music cog setup")

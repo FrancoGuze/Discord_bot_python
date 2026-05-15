@@ -21,7 +21,6 @@ from ..app.use_cases import (
     PrevSongUseCase,
     SearchAndAddUseCase,
     SeePlaylistUseCase,
-    SeekControlUseCase,
     SkipSongUseCase,
     StartPlaybackUseCase,
     VolumeControlUseCase,
@@ -231,16 +230,19 @@ async def db_init(cog: "Music", interaction: Interaction):
 async def set_volume(cog: "Music", interaction: Interaction, volume: int):
     """Handle /set_volume slash command. volume is 0-100 (percentage)."""
     print(f"[SET_VOLUME] Init: volume={volume}")
+    await interaction.response.defer()
+
+    from ..app.validators import validate_vc
+
+    valid, vc, error = validate_vc(interaction)
+    if not valid:
+        await interaction.followup.send(error, ephemeral=True)
+        return
+
     use_case = VolumeControlUseCase()
     # Convert percentage to 0.0-1.0 range
     volume_float = volume / 100.0
-    success, result_message = await use_case.execute(cog, interaction, direction=0, value=volume_float)
-    print(f"[SET_VOLUME] Done: success={success}, result={result_message}")
+    result, result_message = use_case.execute(cog, vc, direction=0, value=volume_float)
+    print(f"[SET_VOLUME] Done: result={result}")
 
-
-async def seek(cog: "Music", interaction: Interaction, seconds: int):
-    """Handle /seek slash command. Seeks to absolute position in seconds."""
-    print(f"[SEEK] Init: seconds={seconds}")
-    use_case = SeekControlUseCase()
-    success, result = await use_case.execute(cog, interaction, direction=0, position=float(seconds))
-    print(f"[SEEK] Done: success={success}, result={result}")
+    await interaction.followup.send(result_message, ephemeral=True)

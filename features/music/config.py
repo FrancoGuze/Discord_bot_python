@@ -45,4 +45,3 @@ REC_LEVEL_3_ENABLED = True            # AI tag extraction → tag.getTopTracks
 # ── Track controls ────────────────────────────────────────────────────
 DEFAULT_VOLUME = 0.5                  # 50%, range 0.0–1.0
 VOLUME_STEP = 0.1                     # 10% per button press
-SEEK_STEP_SECONDS = 10                # seconds to seek per button press
