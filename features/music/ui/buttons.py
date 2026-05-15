@@ -88,6 +88,63 @@ class ShuffleButton(discord.ui.Button):
         await interaction.response.edit_message(embed=self.cog.player.build_player_embed(), view=PlayerView(self.cog))
 
 
+class VolumeUpButton(discord.ui.Button):
+    def __init__(self, cog):
+        self.cog = cog
+        # Show volume percentage as label
+        vol_pct = int(cog.state.volume * 100)
+        super().__init__(emoji="🔊", label=f"{vol_pct}%", style=discord.ButtonStyle.secondary)
+
+    async def callback(self, interaction: Interaction):
+        print(f"[VOLUME_UP_BUTTON] Init")
+        from ..app.use_cases.volume_control import VolumeControlUseCase
+        use_case = VolumeControlUseCase()
+        await use_case.execute(self.cog, interaction, direction=+1)
+        print(f"[VOLUME_UP_BUTTON] Done")
+
+
+class VolumeDownButton(discord.ui.Button):
+    def __init__(self, cog):
+        self.cog = cog
+        vol_pct = int(cog.state.volume * 100)
+        super().__init__(emoji="🔉", label=f"{vol_pct}%", style=discord.ButtonStyle.secondary)
+
+    async def callback(self, interaction: Interaction):
+        print(f"[VOLUME_DOWN_BUTTON] Init")
+        from ..app.use_cases.volume_control import VolumeControlUseCase
+        use_case = VolumeControlUseCase()
+        await use_case.execute(self.cog, interaction, direction=-1)
+        print(f"[VOLUME_DOWN_BUTTON] Done")
+
+
+class SeekForwardButton(discord.ui.Button):
+    def __init__(self, cog):
+        self.cog = cog
+        super().__init__(emoji="⏩", style=discord.ButtonStyle.secondary)
+
+    async def callback(self, interaction: Interaction):
+        print(f"[SEEK_FORWARD_BUTTON] Init")
+        await interaction.response.defer()
+        from ..app.use_cases.seek_control import SeekControlUseCase
+        use_case = SeekControlUseCase()
+        await use_case.execute(self.cog, interaction, direction=+1)
+        print(f"[SEEK_FORWARD_BUTTON] Done")
+
+
+class SeekBackwardButton(discord.ui.Button):
+    def __init__(self, cog):
+        self.cog = cog
+        super().__init__(emoji="⏪", style=discord.ButtonStyle.secondary)
+
+    async def callback(self, interaction: Interaction):
+        print(f"[SEEK_BACKWARD_BUTTON] Init")
+        await interaction.response.defer()
+        from ..app.use_cases.seek_control import SeekControlUseCase
+        use_case = SeekControlUseCase()
+        await use_case.execute(self.cog, interaction, direction=-1)
+        print(f"[SEEK_BACKWARD_BUTTON] Done")
+
+
 class RestartQueueButton(discord.ui.Button):
     def __init__(self, cog, vc, build_embed, build_view):
         self.cog = cog

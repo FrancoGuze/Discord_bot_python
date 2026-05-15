@@ -14,6 +14,7 @@ class MusicData(TypedDict):
     url: str
     uploader: str
     view_count: int
+    duration: float | None
     id: str
     source: Literal["user", "ai"]
 
@@ -39,3 +40,7 @@ class PlayerState:
     generate_ai_recommendations: bool = False
     # Cache en memoria de vibes por usuario (persistido via VibeRepository)
     user_vibes: dict[int, str] = field(default_factory=dict)
+    # Track controls
+    volume: float = 0.5
+    playback_start_time: float | None = None
+    seek_offset: float = 0.0

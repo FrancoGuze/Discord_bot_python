@@ -3,13 +3,15 @@ from __future__ import annotations
 import asyncio
 import random
 import sys
+import time
 import uuid
 
 import discord
 
+from ..config import DEFAULT_VOLUME, SEEK_STEP_SECONDS, VOLUME_STEP
 from ..domain.queue import QueueManager
 from ..domain.state import MusicData, PlayerState
-from ..domain.transport import PauseResumeResult, TransportResult
+from ..domain.transport import PauseResumeResult, SeekResult, TransportResult, VolumeResult
 from ..services.lastfm_service import LastFmService
 from ..services.recommendation_service import RecommendationService
 from ..services.youtube_service import YoutubeService
@@ -115,16 +117,24 @@ class MusicPlayerService:
 
         return True
 
-    def get_audio_url(self, audio_url: str) -> str | None:
+    def get_audio_url(self, audio_url: str) -> tuple[str | None, float | None]:
+        """Extract stream URL and duration. Returns (url, duration) tuple."""
         return self.youtube_service.get_audio_url(audio_url)
 
-    def get_audio_track(self, audio_url: str):
+    def get_audio_track(self, audio_url: str, seek_offset: float = 0.0):
+        """Create an audio source from URL. Uses FFmpegPCMAudio because
+        PCMVolumeTransformer requires raw PCM frames, not Opus-encoded data.
+        Discord.py re-encodes PCM to Opus internally after volume adjustment."""
         if not audio_url.strip():
             return None
-            
-        return discord.FFmpegOpusAudio(
+
+        before_options = "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5"
+        if seek_offset > 0:
+            before_options = f"-ss {seek_offset} " + before_options
+
+        return discord.FFmpegPCMAudio(
             audio_url,
-            before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5",
+            before_options=before_options,
             options="-vn -bufsize 64k",
             stderr=sys.stderr
         )
@@ -132,16 +142,16 @@ class MusicPlayerService:
     async def preload(self, current_index: int):
         if current_index + 1 < len(self.state.queue):
             preload_song = self.state.queue[current_index + 1]
-            preload_url = await asyncio.to_thread(self.get_audio_url, preload_song.get("url"))
+            preload_url, _ = await asyncio.to_thread(self.get_audio_url, preload_song.get("url"))
             self.state.next_song_in_queue = {"internal_id": preload_song.get("internal_id"), "url": preload_url}
         elif self.state.loop and current_index + 1 >= len(self.state.queue):
             preload_song = self.state.queue[0]
-            preload_url = await asyncio.to_thread(self.get_audio_url, preload_song.get("url"))
+            preload_url, _ = await asyncio.to_thread(self.get_audio_url, preload_song.get("url"))
             self.state.next_song_in_queue = {"internal_id": preload_song.get("internal_id"), "url": preload_url}
 
-    async def play_current(self, vc: discord.VoiceClient, build_embed, build_view):
+    async def play_current(self, vc: discord.VoiceClient, build_embed, build_view, is_seeking: bool = False):
         print(f"[play_current] Init")
-        print(f"[play_current] Params: current_index={self.state.current_index}, current_song={self.state.current_song.get('title') if self.state.current_song else None}, queue_len={len(self.state.queue)}")
+        print(f"[play_current] Params: current_index={self.state.current_index}, current_song={self.state.current_song.get('title') if self.state.current_song else None}, queue_len={len(self.state.queue)}, is_seeking={is_seeking}")
         
         # --- 1. Validar queue no vacía ---
         if not self.state.queue:
@@ -180,7 +190,8 @@ class MusicPlayerService:
 
         # --- 6. Obtener audio_url (cache o fresh) ---
         if (
-            self.state.next_song_in_queue
+            not is_seeking
+            and self.state.next_song_in_queue
             and self.state.next_song_in_queue["internal_id"] == current_song["internal_id"]
             and self.state.next_song_in_queue.get("url")
         ):
@@ -189,9 +200,13 @@ class MusicPlayerService:
             self.state.next_song_in_queue = None
         else:
             print("[play_current] 🔄 Obteniendo fresh audio_url via yt_dlp...")
-            audio_url = await asyncio.to_thread(self.get_audio_url, current_song.get("url"))
+            audio_url, duration = await asyncio.to_thread(self.get_audio_url, current_song.get("url"))
             if audio_url:
                 print(f"[play_current] ✓ Fresh URL obtained: {audio_url[:50]}...")
+                # Cache duration from full metadata extraction
+                if duration is not None and current_song.get("duration") is None:
+                    current_song["duration"] = duration
+                    print(f"[play_current] ✓ Cached duration: {duration}s")
             else:
                 print("[play_current] ❌ No se pudo obtener audio_url, calling play_next")
                 await self.play_next(vc)
@@ -199,18 +214,23 @@ class MusicPlayerService:
 
         # --- 7. Crear audio source ---
         print("[play_current] 🔄 Creando audio source...")
-        source = self.get_audio_track(audio_url)
+        seek_offset = self.state.seek_offset if is_seeking else 0.0
+        source = self.get_audio_track(audio_url, seek_offset=seek_offset)
         if not source:
             print("[play_current] ❌ get_audio_track returned None, calling play_next")
             await self.play_next(vc)
             return
         print(f"[play_current] ✓ Source created: {source}")
 
-        # --- 8. Preload siguiente ---
+        # --- 8. Wrap source in PCMVolumeTransformer ---
+        source = discord.PCMVolumeTransformer(source, volume=self.state.volume)
+        print(f"[play_current] ✓ Wrapped in PCMVolumeTransformer, volume={self.state.volume}")
+
+        # --- 9. Preload siguiente ---
         print(f"[play_current] 🔄 Preloading next song (index {self.state.current_index + 1})")
         asyncio.create_task(self.preload(self.state.current_index))
 
-        # --- 9. Setup callback after ---
+        # --- 10. Setup callback after ---
         def after(error):
             print(f"[play_current/after] Callback triggered, error={error}")
             if error:
@@ -220,7 +240,7 @@ class MusicPlayerService:
             future = asyncio.run_coroutine_threadsafe(self._after_play(vc, build_embed, build_view), self.bot.loop)
             future.result()
 
-        # --- 10. Guard: no interrumpir reproducción activa ---
+        # --- 11. Guard: no interrumpir reproducción activa ---
         # IMPORTANTE: cortar acá evita el loop de
         # stop() -> after() -> _after_play() -> play_current()
         # que estaba saltando canciones rápidamente.
@@ -228,7 +248,16 @@ class MusicPlayerService:
             print("[play_current] ⚠️ VC already playing/paused, skipping play_current to avoid forced stop")
             return
 
-        # --- 11. Publicar embed ---
+        # --- 12. Track playback position ---
+        if is_seeking:
+            # Keep seek_offset as-is, adjust start time to reflect the offset
+            self.state.playback_start_time = time.monotonic()
+        else:
+            # New song or normal play: reset seek state
+            self.state.seek_offset = 0.0
+            self.state.playback_start_time = time.monotonic()
+
+        # --- 13. Publicar embed ---
         channel = self.state.player_channel or vc.channel.guild.system_channel
         if channel:
             print(f"[play_current] 📢 Publishing embed to channel: {channel}")
@@ -241,7 +270,7 @@ class MusicPlayerService:
         else:
             print("[play_current] ⚠️ No player_channel, skipping publish")
 
-        # --- 12. Play ---
+        # --- 14. Play ---
         print(f"[play_current] 🎵 Calling vc.play(), source={source}")
         vc.play(source, after=after)
         print("[play_current] ✅ vc.play() called successfully")
@@ -277,6 +306,8 @@ class MusicPlayerService:
             # No hay siguiente canción (fin de cola sin loop)
             print("[_after_play] ❌ No next song (end of queue, no loop), stopping playback")
             self.state.current_song = None
+            self.state.playback_start_time = None
+            self.state.seek_offset = 0.0
             
             # Publicar embed de fin de playlist
             end_embed = self.build_end_embed()
@@ -378,3 +409,134 @@ class MusicPlayerService:
 
     def build_end_embed(self) -> discord.Embed:
         return self.presenter.build_end_embed()
+
+    # ── Track Controls ────────────────────────────────────────────
+
+    def set_volume(self, vc: discord.VoiceClient, direction: int = 0, value: float | None = None) -> VolumeResult:
+        """Adjust or set volume.
+
+        Args:
+            vc: The voice client.
+            direction: +1 to increase, -1 to decrease, 0 for absolute set.
+            value: Absolute volume 0.0–1.0 (used when direction=0 with value set).
+
+        Returns:
+            VolumeResult indicating what happened.
+        """
+        if not vc:
+            return VolumeResult.UNAVAILABLE
+
+        if value is not None:
+            # Absolute set via slash command (value comes as 0-100, already converted to 0-1)
+            new_volume = max(0.0, min(1.0, value))
+            self.state.volume = new_volume
+        elif direction > 0:
+            new_volume = min(1.0, self.state.volume + VOLUME_STEP)
+            if new_volume == self.state.volume and self.state.volume >= 1.0:
+                return VolumeResult.ALREADY_MAX
+            self.state.volume = new_volume
+        elif direction < 0:
+            new_volume = max(0.0, self.state.volume - VOLUME_STEP)
+            if new_volume == self.state.volume and self.state.volume <= 0.0:
+                return VolumeResult.ALREADY_MIN
+            self.state.volume = new_volume
+        else:
+            # direction=0 with no value — shouldn't happen, but return current
+            return VolumeResult.IDLE
+
+        # Apply to current source if playing
+        if vc.source and isinstance(vc.source, discord.PCMVolumeTransformer):
+            vc.source.volume = self.state.volume
+
+        if value is not None:
+            return VolumeResult.SET
+        return VolumeResult.INCREASED if direction > 0 else VolumeResult.DECREASED
+
+    def get_current_position(self) -> float | None:
+        """Return current playback position in seconds, or None if not playing."""
+        if self.state.playback_start_time is None:
+            return None
+        elapsed = time.monotonic() - self.state.playback_start_time
+        position = elapsed + self.state.seek_offset
+        return max(0.0, position)
+
+    async def seek_track(self, vc: discord.VoiceClient, direction: int = 0, position: float | None = None, build_embed=None, build_view=None) -> SeekResult:
+        """Seek within the current track.
+
+        Args:
+            vc: The voice client.
+            direction: +1 for forward, -1 for backward, 0 for absolute position.
+            position: Absolute position in seconds (used with direction=0).
+            build_embed: Embed builder for re-publishing.
+            build_view: View builder for re-publishing.
+
+        Returns:
+            SeekResult indicating what happened.
+        """
+        if not vc:
+            return SeekResult.UNAVAILABLE
+        if not vc.is_playing() and not vc.is_paused():
+            return SeekResult.NO_ACTIVE_PLAYBACK
+
+        current_song = self.state.current_song
+        if not current_song or not current_song.get("url"):
+            return SeekResult.NO_ACTIVE_PLAYBACK
+
+        # Check duration availability
+        duration = current_song.get("duration")
+        if duration is None:
+            return SeekResult.NO_DURATION
+
+        # Calculate current position
+        current_pos = self.get_current_position()
+        if current_pos is None:
+            current_pos = 0.0
+
+        # Calculate new position
+        if position is not None:
+            new_pos = position
+        elif direction > 0:
+            new_pos = current_pos + SEEK_STEP_SECONDS
+        elif direction < 0:
+            new_pos = current_pos - SEEK_STEP_SECONDS
+        else:
+            return SeekResult.NO_ACTIVE_PLAYBACK
+
+        # Clamp: floor at 0
+        if new_pos < 0:
+            new_pos = 0.0
+
+        # Ceiling: if seeking past duration, skip to next song
+        if new_pos >= duration:
+            print(f"[seek_track] Position {new_pos}s >= duration {duration}s, advancing to next song")
+            self.state.is_skipping = True
+            self.move_index(+1)
+            vc.stop()
+            if self.state.current_song:
+                if build_embed is None:
+                    build_embed = self.build_player_embed
+                if build_view is None:
+                    build_view = self.playback_ui.build_player_view if self.playback_ui is not None else None
+                await self.play_current(vc, build_embed, build_view)
+            return SeekResult.END_OF_TRACK
+
+        # Update seek state
+        self.state.seek_offset = new_pos
+        self.state.is_skipping = True
+        print(f"[seek_track] Seeking to {new_pos}s (was {current_pos}s)")
+
+        # Stop current playback
+        vc.stop()
+
+        # Play from new position
+        if build_embed is None:
+            build_embed = self.build_player_embed
+        if build_view is None:
+            build_view = self.playback_ui.build_player_view if self.playback_ui is not None else None
+
+        self.state.is_skipping = False
+        await self.play_current(vc, build_embed, build_view, is_seeking=True)
+
+        if new_pos == 0.0:
+            return SeekResult.SEEKED_TO_START
+        return SeekResult.SEEKED

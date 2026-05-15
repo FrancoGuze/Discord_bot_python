@@ -42,3 +42,18 @@ MSG_VIBE_CLEARED = "Vibe eliminado"
 MSG_VIBE_CURRENT = "Tu vibe actual: {vibe}"
 MSG_VIBE_NOT_SET = "No tenés un vibe configurado. Usá /set_vibe para establecer uno."
 MSG_VIBE_TOO_LONG = "El vibe es muy largo. Máximo 100 caracteres."
+
+# Volume messages
+MSG_VOLUME_UP = "Volumen: {volume}%"
+MSG_VOLUME_DOWN = "Volumen: {volume}%"
+MSG_VOLUME_SET = "Volumen establecido: {volume}%"
+MSG_VOLUME_MIN = "Volumen mínimo: 0%"
+MSG_VOLUME_MAX = "Volumen máximo: 100%"
+MSG_VOLUME_NO_PLAYBACK = "No hay reproducción activa"
+
+# Seek messages
+MSG_SEEK_FORWARD = "Adelantando {seconds}s → posición: {position}"
+MSG_SEEK_BACKWARD = "Retrocediendo {seconds}s → posición: {position}"
+MSG_SEEK_SET = "Saltando a {position}"
+MSG_SEEK_NO_DURATION = "Esta canción no tiene información de duración"
+MSG_SEEK_NO_PLAYBACK = "No hay reproducción activa"

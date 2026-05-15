@@ -40,6 +40,7 @@ class YoutubeService:
                 "url": f"https://www.youtube.com/watch?v={video['id']}",
                 "uploader": video["uploader"],
                 "view_count": video["view_count"],
+                "duration": video.get("duration"),
                 "id": video["id"],
             }
             for video in search_entries
@@ -47,10 +48,17 @@ class YoutubeService:
         search_list.sort(key=lambda x: x["view_count"] or 0, reverse=True)
         return search_list
 
-    def get_audio_url(self, audio_url: str) -> str | None:
+    def get_audio_url(self, audio_url: str) -> tuple[str | None, float | None]:
+        """Extract stream URL and duration from audio URL.
+
+        Returns (stream_url, duration) tuple.
+        duration is in seconds, or None if unavailable.
+        """
         try:
             with yt_dlp.YoutubeDL(self.yt_single_opts) as ylp:
                 stream = ylp.extract_info(audio_url, download=False)
-                return stream.get("url")
+                url = stream.get("url")
+                duration = stream.get("duration")
+                return url, duration
         except Exception:
-            return None
+            return None, None

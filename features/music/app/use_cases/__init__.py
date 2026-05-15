@@ -11,8 +11,10 @@ from .prepare_remove_song import PrepareRemoveSongUseCase, RemoveSongPrepareResu
 from .prev_song import PrevSongUseCase
 from .search_and_add import SearchAndAddUseCase, SearchResult
 from .see_playlist import SeePlaylistUseCase
+from .seek_control import SeekControlUseCase
 from .skip_song import SkipSongUseCase
 from .start_playback import StartPlaybackUseCase
+from .volume_control import VolumeControlUseCase
 
 __all__ = [
     "AlternateLoopUseCase",
@@ -32,6 +34,8 @@ __all__ = [
     "SearchAndAddUseCase",
     "SearchResult",
     "SeePlaylistUseCase",
+    "SeekControlUseCase",
     "SkipSongUseCase",
     "StartPlaybackUseCase",
+    "VolumeControlUseCase",
 ]

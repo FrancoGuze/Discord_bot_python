@@ -46,3 +46,10 @@ async def validate_and_respond(interaction: Interaction) -> tuple[bool, discord.
         await send_interaction_message(interaction, result, ephemeral=True)
         return False, None
     return True, result
+
+
+def validate_playback_active(vc: discord.VoiceClient | None) -> bool:
+    """Check that the voice client is actively playing or paused."""
+    if not vc:
+        return False
+    return vc.is_playing() or vc.is_paused()
