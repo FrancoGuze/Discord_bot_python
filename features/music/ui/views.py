@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from discord.ui import View
 
-from .buttons import LoopButton, NextButton, PauseResumeButton, PrevButton, ShuffleButton, RestartQueueButton, LoadRandomPlaylistButton, AIRecommendationsButton, VolumeUpButton, VolumeDownButton, FavouriteButton
+from .buttons import LoopButton, NextButton, PauseResumeButton, PrevButton, ShuffleButton, RestartQueueButton, LoadRandomPlaylistButton, AIRecommendationsButton, VolumeUpButton, VolumeDownButton, FavouriteButton, DisconnectButton
 from .selects import OptionsList
 
 
@@ -26,6 +26,7 @@ class PlayerView(View):
         self.add_item(ShuffleButton(cog))
         self.add_item(AIRecommendationsButton(cog))
         self.add_item(FavouriteButton(cog))
+        self.add_item(DisconnectButton(cog))
 
 
 class EndQueueView(View):

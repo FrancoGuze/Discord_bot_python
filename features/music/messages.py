@@ -62,3 +62,6 @@ MSG_FAVOURITE_LOADED = "Cargadas {count} canciones de favoritos"
 MSG_FAVOURITE_LOAD_REPLACE = "Favoritos cargados (reemplazando queue actual)"
 MSG_FAVOURITE_LOAD_APPEND = "Favoritos agregados a la queue"
 MSG_FAVOURITE_REMOVE_SELECT = "Selecciona la canción que quieres eliminar de favoritos"
+
+# Disconnect messages
+MSG_BOT_DISCONNECTED = "Bot desconectado del canal de voz"

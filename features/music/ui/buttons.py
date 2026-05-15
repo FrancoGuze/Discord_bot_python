@@ -272,3 +272,25 @@ class FavouriteButton(discord.ui.Button):
             await interaction.followup.send(message, ephemeral=True)
         except Exception:
             pass
+
+
+class DisconnectButton(discord.ui.Button):
+    """Disconnect the bot from the voice channel without resetting the queue."""
+
+    def __init__(self, cog):
+        self.cog = cog
+        super().__init__(emoji="🔌", style=discord.ButtonStyle.danger)
+
+    async def callback(self, interaction: Interaction):
+        print(f"[DISCONNECT_BUTTON] Init")
+        from ..app.validators import validate_vc
+        from ...messages import MSG_BOT_DISCONNECTED, MSG_BOT_REMOVED
+
+        valid, vc, error = validate_vc(interaction)
+        if not valid:
+            await interaction.response.send_message(error, ephemeral=True)
+            return
+
+        await vc.disconnect()
+        print(f"[DISCONNECT_BUTTON] Done: disconnected")
+        await interaction.response.send_message(MSG_BOT_DISCONNECTED, ephemeral=True)
