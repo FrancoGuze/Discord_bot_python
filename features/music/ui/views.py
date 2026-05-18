@@ -15,18 +15,19 @@ class OptionsMusicView(View):
 class PlayerView(View):
     def __init__(self, cog):
         super().__init__(timeout=None)
-        # Transport controls
+        # Row 1
+        self.add_item(VolumeDownButton(cog))
         self.add_item(PrevButton(cog))
         self.add_item(PauseResumeButton(cog))
         self.add_item(NextButton(cog))
-        # Volume + mode controls
-        self.add_item(VolumeDownButton(cog))
         self.add_item(VolumeUpButton(cog))
+
+        # Row 2
         self.add_item(LoopButton(cog))
         self.add_item(ShuffleButton(cog))
+        self.add_item(DisconnectButton(cog))
         self.add_item(AIRecommendationsButton(cog))
         self.add_item(FavouriteButton(cog))
-        self.add_item(DisconnectButton(cog))
 
 
 class EndQueueView(View):
