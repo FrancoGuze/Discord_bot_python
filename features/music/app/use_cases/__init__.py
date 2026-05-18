@@ -11,6 +11,7 @@ from .playlist_load import PlaylistLoadUseCase, PlaylistLoadResult
 from .playlist_save import PlaylistSaveUseCase, PlaylistSaveResult
 from .prepare_remove_favourite import PrepareRemoveFavouriteUseCase, RemoveFavouritePrepareResult
 from .prepare_remove_song import PrepareRemoveSongUseCase, RemoveSongPrepareResult
+from .prepare_unban_rejected import PrepareUnbanRejectedUseCase, RejectedPrepareResult
 from .prev_song import PrevSongUseCase
 from .search_and_add import SearchAndAddUseCase, SearchResult
 from .see_favourites import SeeFavouritesUseCase
@@ -35,7 +36,9 @@ __all__ = [
     "PlaylistSaveUseCase",
     "PrepareRemoveFavouriteUseCase",
     "PrepareRemoveSongUseCase",
+    "PrepareUnbanRejectedUseCase",
     "PrevSongUseCase",
+    "RejectedPrepareResult",
     "RemoveFavouritePrepareResult",
     "RemoveSongPrepareResult",
     "SearchAndAddUseCase",

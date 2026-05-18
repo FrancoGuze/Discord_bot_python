@@ -70,3 +70,11 @@ MSG_FAVOURITE_REMOVE_SELECT = "Selecciona la canción que quieres eliminar de fa
 
 # Disconnect messages
 MSG_BOT_DISCONNECTED = "Bot desconectado del canal de voz"
+
+# Rejected messages
+MSG_REJECTED_EMPTY = "No hay canciones rechazadas."
+MSG_REJECTED_LIST_TITLE = "Canciones Rechazadas"
+MSG_REJECTED_UNBAN_SUCCESS = "'{artist} - {title}' fue removida de la lista de rechazadas."
+MSG_REJECTED_UNBAN_FAIL = "No se pudo remover la canción de la lista de rechazadas."
+MSG_REJECTED_ADDED_TITLE = "Canción Rechazada"
+MSG_REJECTED_ADDED_DESC = "'{artist} - {title}' fue agregada a la lista de rechazadas."

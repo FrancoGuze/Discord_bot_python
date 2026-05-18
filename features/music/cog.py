@@ -11,6 +11,7 @@ from .domain.state import PlayerState
 from .infrastructure.repositories import PlaylistRepository
 from .infrastructure.vibe_repository import VibeRepository
 from .infrastructure.favourite_repository import FavouriteRepository
+from .infrastructure.rejected_repository import RejectedRepository
 from .services.lastfm_service import LastFmService
 from .ui import commands as music_commands
 
@@ -22,7 +23,8 @@ class Music(commands.Cog):
         self.lastfm_service = LastFmService()
         self.vibe_repo = VibeRepository()
         self.favourite_repo = FavouriteRepository()
-        self.player = MusicPlayerService(bot=bot, state=self.state, cog=self, lastfm_service=self.lastfm_service, vibe_repo=self.vibe_repo)
+        self.rejected_repo = RejectedRepository()
+        self.player = MusicPlayerService(bot=bot, state=self.state, cog=self, lastfm_service=self.lastfm_service, vibe_repo=self.vibe_repo, rejected_repo=self.rejected_repo)
         self.repo = PlaylistRepository()
         self.icons = AppIcons(self.bot)
         # Estado de playlists en memoria
@@ -166,6 +168,11 @@ class Music(commands.Cog):
     async def sacar_favorito_cmd(self, interaction: Interaction):
         from .ui import commands as music_commands
         await music_commands.sacar_favorito(self, interaction)
+
+    @app_commands.command(name="rejected_songs", description="Ver y gestionar canciones rechazadas por IA")
+    async def rejected_songs_cmd(self, interaction: Interaction):
+        from .ui import commands as music_commands
+        await music_commands.rejected_songs(self, interaction)
 
 
 async def setup(bot: commands.Bot):

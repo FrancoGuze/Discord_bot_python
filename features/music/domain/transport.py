@@ -1,4 +1,4 @@
-from enum import Enum
+from enum import Enum, auto
 
 
 class PauseResumeResult(str, Enum):
@@ -32,3 +32,9 @@ class FavouriteResult(str, Enum):
     NOT_FOUND = "not_found"
     NO_SONG = "no_song"
     UNAVAILABLE = "unavailable"
+
+
+class RejectedResult(Enum):
+    REJECTED = auto()       # Song was rejected (added to list)
+    UNREJECTED = auto()     # Song was un-rejected (removed from list)
+    NOT_FOUND = auto()       # Song not found in rejected list

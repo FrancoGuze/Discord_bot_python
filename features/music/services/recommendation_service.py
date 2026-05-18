@@ -41,6 +41,7 @@ from ..config import (
 )
 from ..domain.lastfm import AITagExtraction, LastFmTrack
 from ..domain.state import MusicData
+from ..infrastructure.utils import normalize_title
 from .lastfm_service import LastFmService
 
 if TYPE_CHECKING:
@@ -62,10 +63,12 @@ class RecommendationService:
         player_service: MusicPlayerService,
         lastfm_service: LastFmService | None = None,
         vibe_repo=None,
+        rejected_repo=None,
     ):
         self.player_service = player_service
         self.lastfm = lastfm_service or LastFmService()
         self.vibe_repo = vibe_repo
+        self.rejected_repo = rejected_repo
 
         # Configuración desde config.py
         self._min_user_songs_required: int = REC_MIN_USER_SONGS
@@ -89,6 +92,9 @@ class RecommendationService:
 
         # Cliente de HuggingFace (solo para Level 3: extracción de tags)
         self._hf_client = InferenceClient(api_key=HF_API_KEY)
+
+        # Batch-loaded rejected keys during generation (cleared in finally)
+        self._rejected_keys: dict | None = None
 
     # ── Vibe tag extraction (Level 2b, no AI) ────────────────────────
 
@@ -310,82 +316,88 @@ class RecommendationService:
         Cada nivel se ejecuta solo si el anterior no alcanzó `count` candidatos
         y su flag correspondiente está habilitado.
         """
-        # Extraer seeds — últimos 5 títulos y artistas
-        seeds = user_songs[-5:]
-        seed_artists = list({
-            song.get("uploader", "").strip()
-            for song in seeds
-            if song.get("uploader", "").strip()
-        })
+        # Batch-load rejected keys for dedup filtering
+        self._rejected_keys = self.rejected_repo.get_all_rejected_keys() if self.rejected_repo else None
 
-        # Resolver vibe del usuario para Levels 2b y 3
-        vibe = self._resolve_vibe(user_id, user_songs)
-        if vibe:
-            print(f"[AI_RECOMMENDATIONS] Using vibe: {vibe}")
+        try:
+            # Extraer seeds — últimos 5 títulos y artistas
+            seeds = user_songs[-5:]
+            seed_artists = list({
+                song.get("uploader", "").strip()
+                for song in seeds
+                if song.get("uploader", "").strip()
+            })
 
-        candidates: list[LastFmTrack] = []
+            # Resolver vibe del usuario para Levels 2b y 3
+            vibe = self._resolve_vibe(user_id, user_songs)
+            if vibe:
+                print(f"[AI_RECOMMENDATIONS] Using vibe: {vibe}")
 
-        # ── Level 1: track.getSimilar ─────────────────────────────
-        if self._level_1_enabled:
-            level1 = await self._cascade_level_tracks(seeds, count)
-            candidates.extend(level1)
-            candidates = self._dedupe_candidates(candidates)
-            print(f"[AI_RECOMMENDATIONS] Level 1 (track similar): {len(candidates)} unique candidates after queue dedup")
-        else:
-            print("[AI_RECOMMENDATIONS] Level 1: DISABLED, skipping")
+            candidates: list[LastFmTrack] = []
 
-        # ── Level 2: artist.getSimilar + artist.getTopTracks ──────
-        if self._level_2_enabled and len(candidates) < count:
-            level2 = await self._cascade_level_artists(seed_artists, count)
-            print(f"[AI_RECOMMENDATIONS] Level 2 (artist similar): {len(level2)} new candidates")
-            candidates = self._merge_candidates(candidates, level2)
-            candidates = self._dedupe_candidates(candidates)
-            print(f"[AI_RECOMMENDATIONS] Level 2 total: {len(candidates)} unique candidates after queue dedup")
-        else:
-            if not self._level_2_enabled:
-                print("[AI_RECOMMENDATIONS] Level 2: DISABLED, skipping")
-
-        # ── Level 2b: vibe tags → tag.getTopTracks ────────────────
-        if self._level_2b_enabled and vibe and len(candidates) < count:
-            level2b = await self._cascade_level_vibe_tags(vibe, count)
-            if level2b:
-                print(f"[AI_RECOMMENDATIONS] Level 2b (vibe tags): {len(level2b)} new candidates")
-                candidates = self._merge_candidates(candidates, level2b)
+            # ── Level 1: track.getSimilar ─────────────────────────────
+            if self._level_1_enabled:
+                level1 = await self._cascade_level_tracks(seeds, count)
+                candidates.extend(level1)
                 candidates = self._dedupe_candidates(candidates)
-                print(f"[AI_RECOMMENDATIONS] Level 2b total: {len(candidates)} unique candidates after queue dedup")
-        else:
-            if not self._level_2b_enabled:
-                print("[AI_RECOMMENDATIONS] Level 2b: DISABLED, skipping")
+                print(f"[AI_RECOMMENDATIONS] Level 1 (track similar): {len(candidates)} unique candidates after queue dedup")
+            else:
+                print("[AI_RECOMMENDATIONS] Level 1: DISABLED, skipping")
 
-        # ── Level 3: AI tags → tag.getTopTracks ───────────────────
-        if self._level_3_enabled and len(candidates) < count:
-            seed_titles = [song["title"] for song in seeds]
-            level3 = await self._cascade_level_tags(seed_titles, count, vibe=vibe)
-            print(f"[AI_RECOMMENDATIONS] Level 3 (AI tags): {len(level3)} new candidates")
-            candidates = self._merge_candidates(candidates, level3)
-            candidates = self._dedupe_candidates(candidates)
-            print(f"[AI_RECOMMENDATIONS] Level 3 total: {len(candidates)} unique candidates after queue dedup")
-        else:
-            if not self._level_3_enabled:
-                print("[AI_RECOMMENDATIONS] Level 3: DISABLED, skipping")
+            # ── Level 2: artist.getSimilar + artist.getTopTracks ──────
+            if self._level_2_enabled and len(candidates) < count:
+                level2 = await self._cascade_level_artists(seed_artists, count)
+                print(f"[AI_RECOMMENDATIONS] Level 2 (artist similar): {len(level2)} new candidates")
+                candidates = self._merge_candidates(candidates, level2)
+                candidates = self._dedupe_candidates(candidates)
+                print(f"[AI_RECOMMENDATIONS] Level 2 total: {len(candidates)} unique candidates after queue dedup")
+            else:
+                if not self._level_2_enabled:
+                    print("[AI_RECOMMENDATIONS] Level 2: DISABLED, skipping")
 
-        if not candidates:
-            print("[AI_RECOMMENDATIONS] No candidates from any level")
-            return
+            # ── Level 2b: vibe tags → tag.getTopTracks ────────────────
+            if self._level_2b_enabled and vibe and len(candidates) < count:
+                level2b = await self._cascade_level_vibe_tags(vibe, count)
+                if level2b:
+                    print(f"[AI_RECOMMENDATIONS] Level 2b (vibe tags): {len(level2b)} new candidates")
+                    candidates = self._merge_candidates(candidates, level2b)
+                    candidates = self._dedupe_candidates(candidates)
+                    print(f"[AI_RECOMMENDATIONS] Level 2b total: {len(candidates)} unique candidates after queue dedup")
+            else:
+                if not self._level_2b_enabled:
+                    print("[AI_RECOMMENDATIONS] Level 2b: DISABLED, skipping")
 
-        # Ordenar por match score (descendente), tracks sin score van al final
-        candidates.sort(key=lambda t: (t.get("match") is None, -(t.get("match") or 0)))
+            # ── Level 3: AI tags → tag.getTopTracks ───────────────────
+            if self._level_3_enabled and len(candidates) < count:
+                seed_titles = [song["title"] for song in seeds]
+                level3 = await self._cascade_level_tags(seed_titles, count, vibe=vibe)
+                print(f"[AI_RECOMMENDATIONS] Level 3 (AI tags): {len(level3)} new candidates")
+                candidates = self._merge_candidates(candidates, level3)
+                candidates = self._dedupe_candidates(candidates)
+                print(f"[AI_RECOMMENDATIONS] Level 3 total: {len(candidates)} unique candidates after queue dedup")
+            else:
+                if not self._level_3_enabled:
+                    print("[AI_RECOMMENDATIONS] Level 3: DISABLED, skipping")
 
-        # Tomar los mejores N candidatos (ya deduplicados contra la queue)
-        candidates = candidates[:count]
-        print(f"[AI_RECOMMENDATIONS] Final candidates to resolve: {len(candidates)}")
+            if not candidates:
+                print("[AI_RECOMMENDATIONS] No candidates from any level")
+                return
 
-        # Resolver cada candidato en YouTube y agregar a la queue
-        for track in candidates:
-            search_query = self._build_search_query(track)
-            music_data = await self._resolve_on_youtube(search_query)
-            if music_data and not self._is_duplicate_music_data(music_data):
-                await self.player_service.add_to_playlist(music_data, source="ai")
+            # Ordenar por match score (descendente), tracks sin score van al final
+            candidates.sort(key=lambda t: (t.get("match") is None, -(t.get("match") or 0)))
+
+            # Tomar los mejores N candidatos (ya deduplicados contra la queue)
+            candidates = candidates[:count]
+            print(f"[AI_RECOMMENDATIONS] Final candidates to resolve: {len(candidates)}")
+
+            # Resolver cada candidato en YouTube y agregar a la queue
+            for track in candidates:
+                search_query = self._build_search_query(track)
+                music_data = await self._resolve_on_youtube(search_query)
+                if music_data and not self._is_duplicate_music_data(music_data):
+                    await self.player_service.add_to_playlist(music_data, source="ai")
+        finally:
+            self._rejected_keys = None
 
     async def _cascade_level_tracks(
         self, seeds: list[MusicData], count: int
@@ -682,14 +694,14 @@ Output format rules:
 
     def _candidate_key(self, track: LastFmTrack) -> str:
         """Crea una key de deduplicación para un LastFmTrack: 'artist - title' normalizado."""
-        artist = self._normalize_title(track["artist"])
-        title = self._normalize_title(track["title"])
+        artist = normalize_title(track["artist"])
+        title = normalize_title(track["title"])
         return f"{artist}|{title}"
 
     def _dedupe_candidates(self, candidates: list[LastFmTrack]) -> list[LastFmTrack]:
-        """Elimina candidatos duplicados (intra-lote + contra queue actual)."""
+        """Elimina candidatos duplicados (intra-lote + contra queue actual + contra rechazados)."""
         existing_keys = {
-            self._normalize_title(song.get("title", ""))
+            normalize_title(song.get("title", ""))
             for song in self.player_service.state.main_queue
             if song.get("title")
         }
@@ -699,7 +711,7 @@ Output format rules:
 
         for track in candidates:
             key = self._candidate_key(track)
-            title_normalized = self._normalize_title(track["title"])
+            title_normalized = normalize_title(track["title"])
 
             if key in seen:
                 continue
@@ -707,27 +719,36 @@ Output format rules:
                 print(f"[AI_RECOMMENDATIONS] Skip existing in queue: {track['artist']} - {track['title']}")
                 continue
 
+            # Check against rejected songs
+            if self._rejected_keys:
+                # Check by mbid (exact match, skip None)
+                if track.get("mbid") and track["mbid"] in self._rejected_keys["mbids"]:
+                    print(f"[AI_RECOMMENDATIONS] Skip rejected by mbid: {track['artist']} - {track['title']}")
+                    continue
+                # Check by normalized artist|title
+                rejected_key = f"{normalize_title(track['artist'])}|{normalize_title(track['title'])}"
+                if rejected_key in self._rejected_keys["artist_title_pairs"]:
+                    print(f"[AI_RECOMMENDATIONS] Skip rejected by artist|title: {track['artist']} - {track['title']}")
+                    continue
+
             seen.add(key)
             filtered.append(track)
 
         return filtered
 
-    def _normalize_title(self, title: str) -> str:
-        """Normaliza un título para comparaciones de deduplicación."""
-        lowered = title.lower().strip()
-        lowered = re.sub(r"\s+", " ", lowered)
-        lowered = re.sub(r"[^\w\s]", "", lowered)
-        return lowered.strip()
-
     def _is_duplicate_music_data(self, music_data: MusicData) -> bool:
-        """Valida duplicados contra main_queue por id y título normalizado."""
+        """Valida duplicados contra main_queue por id y título normalizado, y contra rechazados por youtube_id."""
         incoming_id = music_data.get("id")
-        incoming_title = self._normalize_title(music_data.get("title", ""))
+        incoming_title = normalize_title(music_data.get("title", ""))
+
+        # Check against rejected youtube_ids
+        if self._rejected_keys and incoming_id in self._rejected_keys["youtube_ids"]:
+            return True
 
         for song in self.player_service.state.main_queue:
             if incoming_id and song.get("id") == incoming_id:
                 return True
-            if incoming_title and self._normalize_title(song.get("title", "")) == incoming_title:
+            if incoming_title and normalize_title(song.get("title", "")) == incoming_title:
                 return True
 
         return False

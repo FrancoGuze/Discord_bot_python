@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import discord
 from discord import Interaction
 from discord import app_commands
 from typing import TYPE_CHECKING
@@ -27,6 +28,8 @@ from ..app.use_cases import (
 )
 from ..messages import (
     MSG_NO_RESULTS,
+    MSG_REJECTED_EMPTY,
+    MSG_REJECTED_LIST_TITLE,
     MSG_SELECT_ADD,
     MSG_SELECT_REMOVE,
     MSG_UNEXPECTED_ERROR,
@@ -291,7 +294,7 @@ async def sacar_favorito(cog: "Music", interaction: Interaction):
         from ..app.use_cases.prepare_remove_favourite import PrepareRemoveFavouriteUseCase
         from ..ui.favourite_selects import FavouriteRemoveSelect
         from ..ui.views import OptionsMusicView
-        from ...messages import MSG_FAVOURITE_REMOVE_SELECT
+        from features.music.messages import MSG_FAVOURITE_REMOVE_SELECT
 
         use_case = PrepareRemoveFavouriteUseCase()
         result = use_case.execute(cog)
@@ -307,5 +310,40 @@ async def sacar_favorito(cog: "Music", interaction: Interaction):
     except Exception as e:
         print(f"[SACAR_FAVORITO] Error: {e}")
         from shared.discord.responders import send_interaction_message
-        from ...messages import MSG_UNEXPECTED_ERROR
+        from features.music.messages  import MSG_UNEXPECTED_ERROR
+        await send_interaction_message(interaction, MSG_UNEXPECTED_ERROR, ephemeral=True)
+
+
+async def rejected_songs(cog: "Music", interaction: Interaction):
+    """Handle /rejected_songs slash command. Show list of rejected songs with unban select."""
+    print(f"[REJECTED_SONGS] Init")
+    try:
+        await interaction.response.defer()
+        from ..app.use_cases.prepare_unban_rejected import PrepareUnbanRejectedUseCase
+        from ..ui.rejected_selects import RejectedRemoveSelect
+
+        use_case = PrepareUnbanRejectedUseCase()
+        result = use_case.execute(cog)
+        if not result.has_songs:
+            print(f"[REJECTED_SONGS] Done: empty")
+            await interaction.followup.send(MSG_REJECTED_EMPTY)
+            return
+
+        # Build embed with rejected songs list
+        embed = discord.Embed(title=MSG_REJECTED_LIST_TITLE, color=discord.Color.orange())
+        for i, song in enumerate(result.songs[:25], start=1):
+            embed.add_field(
+                name=f"{i}. {song.get('artist', 'Unknown')} - {song.get('title', 'Unknown')}",
+                value=f"Rechazada: {song.get('rejected_at', 'N/A')}",
+                inline=False,
+            )
+
+        # Create view with select
+        view = discord.ui.View(timeout=45)
+        view.add_item(RejectedRemoveSelect(cog=cog, options_list=result.songs))
+        print(f"[REJECTED_SONGS] Done: {len(result.songs)} options")
+        await interaction.followup.send(embed=embed, view=view)
+    except Exception as e:
+        print(f"[REJECTED_SONGS] Error: {e}")
+        from shared.discord.responders import send_interaction_message
         await send_interaction_message(interaction, MSG_UNEXPECTED_ERROR, ephemeral=True)

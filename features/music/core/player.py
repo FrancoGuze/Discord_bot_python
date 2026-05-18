@@ -21,10 +21,11 @@ from ..ui.presenters import PlayerPresenter
 
 
 class MusicPlayerService:
-    def __init__(self, bot, state: PlayerState, cog=None, lastfm_service: LastFmService | None = None, vibe_repo=None):
+    def __init__(self, bot, state: PlayerState, cog=None, lastfm_service: LastFmService | None = None, vibe_repo=None, rejected_repo=None):
         self.bot = bot
         self.state = state
         self.cog = cog  # Referencia al cog para UI
+        self.rejected_repo = rejected_repo
         self.youtube_service = YoutubeService()
         self.queue_manager = QueueManager(state)
         self.message_publisher = PlayerMessagePublisher()
@@ -32,7 +33,7 @@ class MusicPlayerService:
         self.playback_ui = PlaybackUIFactory(cog) if cog else None
         self.view_factory = PlaybackViewFactory()
         # Servicio de recomendaciones IA con cascada Last.fm
-        self.recommendation_service = RecommendationService(self, lastfm_service=lastfm_service, vibe_repo=vibe_repo)
+        self.recommendation_service = RecommendationService(self, lastfm_service=lastfm_service, vibe_repo=vibe_repo, rejected_repo=rejected_repo)
 
     async def search_youtube(self, query: str) -> list[MusicData]:
         return await self.youtube_service.search_youtube(query)
@@ -133,6 +134,20 @@ class MusicPlayerService:
             else:
                 self.state.current_index = 0
                 self.state.current_song = None
+
+        # Auto-ban removed AI songs to rejected_recommendations
+        for song in removed_songs:
+            if song.get("source") == "ai":
+                try:
+                    if self.rejected_repo:
+                        self.rejected_repo.add(
+                            youtube_id=song["id"],
+                            artist=song.get("uploader", ""),
+                            title=song.get("title", ""),
+                            lastfm_mbid=None,  # MusicData has no mbid field
+                        )
+                except Exception as e:
+                    print(f"[REJECTED] Error ban failed for {song.get('title')}: {e}")
 
         # Trigger recommendations once after all removals
         asyncio.create_task(self.recommendation_service.ensure_recommendations(
