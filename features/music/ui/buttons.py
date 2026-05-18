@@ -100,9 +100,8 @@ class ShuffleButton(discord.ui.Button):
 class VolumeUpButton(discord.ui.Button):
     def __init__(self, cog:"Music"):
         self.cog = cog
-        vol_pct = int(cog.state.volume * 100)
         emoji = cog.icons.volume_up()
-        super().__init__(emoji=emoji, label=f"{vol_pct}%", style=discord.ButtonStyle.secondary, row=0)
+        super().__init__(emoji=emoji, style=discord.ButtonStyle.secondary, row=0)
 
     async def callback(self, interaction: Interaction):
         print(f"[VOLUME_UP_BUTTON] Init")
@@ -129,9 +128,8 @@ class VolumeUpButton(discord.ui.Button):
 class VolumeDownButton(discord.ui.Button):
     def __init__(self, cog:"Music"):
         self.cog = cog
-        vol_pct = int(cog.state.volume * 100)
         emoji = cog.icons.volume_down()
-        super().__init__(emoji=emoji, label=f"{vol_pct}%", style=discord.ButtonStyle.secondary, row=0)
+        super().__init__(emoji=emoji, style=discord.ButtonStyle.secondary, row=0)
 
     async def callback(self, interaction: Interaction):
         print(f"[VOLUME_DOWN_BUTTON] Init")
