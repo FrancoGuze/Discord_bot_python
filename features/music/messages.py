@@ -2,7 +2,12 @@
 MSG_PLAYLIST_EMPTY = "La playlist esta vacia. Usa el comando add_to_playlist para agregar canciones!"
 MSG_NO_RESULTS = "No se encontraron resultados. Intenta con otra búsqueda."
 MSG_SELECT_ADD = "Selecciona una canción:"
-MSG_SELECT_REMOVE = "Selecciona una cancion para eliminar"
+MSG_SELECT_REMOVE = "Selecciona las canciones que querés eliminar"
+MSG_REMOVE_RESULT = "Se eliminaron {count} canción correctamente"
+MSG_REMOVE_RESULT_DETAILS = "Se eliminaron {count} canciones:\n{songs}"
+MSG_REMOVE_RESULT_SINGLE = "Se eliminó 1 canción:\n{songs}"
+MSG_REMOVE_FAILED = "No se pudo eliminar la canción"
+MSG_REMOVE_PARTIAL = "Se eliminaron {removed} de {total} canciones"
 
 MSG_BOT_REMOVED = "Se quito el bot del canal de voz"
 MSG_START_REQUIRES_VC = "Tienes que estar dentro de un canal de voz para poder iniciar el bot"

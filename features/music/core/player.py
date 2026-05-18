@@ -66,24 +66,57 @@ class MusicPlayerService:
 
         return True
 
-    async def remove_from_playlist(self, song_id: uuid.UUID, vc: discord.VoiceClient | None):
+    async def remove_from_playlist(self, song_id: uuid.UUID, vc: discord.VoiceClient | None) -> bool:
+        """Remove a single song by ID. Delegates to remove_multiple_from_playlist. Returns True if removed."""
+        removed = await self.remove_multiple_from_playlist([song_id], vc)
+        return len(removed) > 0
+
+    async def remove_multiple_from_playlist(
+        self, song_ids: list[uuid.UUID], vc: discord.VoiceClient | None
+    ) -> list[MusicData]:
+        """
+        Remove multiple songs by ID in a single lock acquisition.
+
+        Returns list of removed MusicData entries (empty if nothing was removed).
+        Rebuilds queue once, adjusts current_index/current_song once,
+        and triggers recommendations once.
+        """
+        if not song_ids:
+            return []
+
+        ids_to_remove = set(song_ids)
+
         async with self.state.lock:
-            # ETAPA 7: Usar current_song
             current_song_id = None
             if self.state.current_song:
                 current_song_id = self.state.current_song.get("internal_id")
 
-            original_length = len(self.state.main_queue)
-            self.state.main_queue = [song for song in self.state.main_queue if song["internal_id"] != song_id]
+            # Identify which songs will be removed
+            removed_songs = [
+                song for song in self.state.main_queue
+                if song["internal_id"] in ids_to_remove
+            ]
 
-            if len(self.state.main_queue) == original_length:
-                return False
+            if not removed_songs:
+                return []
+
+            # Filter out removed songs
+            self.state.main_queue = [
+                song for song in self.state.main_queue
+                if song["internal_id"] not in ids_to_remove
+            ]
 
             self.rebuild_queue(self.state.shuffle, reset_index=False)
 
-            # ETAPA 7: Actualizar current_song si se eliminó la canción actual
-            if current_song_id and self.state.queue:
-                # Buscar la canción en la nueva queue
+            # Update current_song if it was affected
+            removed_ids = {song["internal_id"] for song in removed_songs}
+            current_was_removed = current_song_id in removed_ids
+
+            if current_was_removed and self.state.queue:
+                self.state.current_index = min(self.state.current_index, len(self.state.queue) - 1)
+                self.state.current_song = self.state.queue[self.state.current_index]
+            elif current_song_id and self.state.queue:
+                # Current still exists, find its new position
                 found = False
                 for i, song in enumerate(self.state.queue):
                     if song["internal_id"] == current_song_id:
@@ -92,13 +125,8 @@ class MusicPlayerService:
                         found = True
                         break
                 if not found:
-                    # La canción actual fue eliminada, usar el índice ajustado
-                    if self.state.queue:
-                        self.state.current_index = min(self.state.current_index, len(self.state.queue) - 1)
-                        self.state.current_song = self.state.queue[self.state.current_index]
-                    else:
-                        self.state.current_index = 0
-                        self.state.current_song = None
+                    self.state.current_index = min(self.state.current_index, len(self.state.queue) - 1)
+                    self.state.current_song = self.state.queue[self.state.current_index]
             elif self.state.queue:
                 self.state.current_index = min(self.state.current_index, len(self.state.queue) - 1)
                 self.state.current_song = self.state.queue[self.state.current_index]
@@ -106,7 +134,7 @@ class MusicPlayerService:
                 self.state.current_index = 0
                 self.state.current_song = None
 
-        # Trigger: delegar recomendaciones IA al servicio (él valida internamente)
+        # Trigger recommendations once after all removals
         asyncio.create_task(self.recommendation_service.ensure_recommendations(
             count=3,
             min_user_songs_required=3,
@@ -114,7 +142,7 @@ class MusicPlayerService:
             generation_cooldown_seconds=90,
         ))
 
-        return True
+        return removed_songs
 
     def get_audio_url(self, audio_url: str) -> tuple[str | None, float | None]:
         """Extract stream URL and duration. Returns (url, duration) tuple."""
