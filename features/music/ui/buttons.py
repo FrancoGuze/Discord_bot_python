@@ -3,14 +3,17 @@ from __future__ import annotations
 import asyncio
 import discord
 from discord import Interaction
-
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from features.music.cog import Music
 from ..app.validators import validate_and_respond, validate_vc
 
 
 class NextButton(discord.ui.Button):
-    def __init__(self, cog):
+    def __init__(self, cog:"Music"):
         self.cog = cog
-        super().__init__(emoji="⏭️", style=discord.ButtonStyle.green)
+        emoji = cog.icons.skip_song()
+        super().__init__(emoji=emoji, style=discord.ButtonStyle.green, row=0)
 
     async def callback(self, interaction: Interaction):
         print(f"[NEXT_BUTTON] Init")
@@ -25,9 +28,10 @@ class NextButton(discord.ui.Button):
 
 
 class PrevButton(discord.ui.Button):
-    def __init__(self, cog):
+    def __init__(self, cog:"Music"):
         self.cog = cog
-        super().__init__(emoji="⏮️", style=discord.ButtonStyle.green)
+        emoji = cog.icons.prev_song()
+        super().__init__(emoji=emoji, style=discord.ButtonStyle.green, row=0)
 
     async def callback(self, interaction: Interaction):
         print(f"[PREV_BUTTON] Init")
@@ -42,9 +46,10 @@ class PrevButton(discord.ui.Button):
 
 
 class PauseResumeButton(discord.ui.Button):
-    def __init__(self, cog):
+    def __init__(self, cog:"Music"):
         self.cog = cog
-        super().__init__(emoji="⏯️", style=discord.ButtonStyle.secondary)
+        emoji = cog.icons.play() if cog.state.is_paused else cog.icons.pause()
+        super().__init__(emoji=emoji, style=discord.ButtonStyle.secondary, row=0)
 
     async def callback(self, interaction: Interaction):
         print(f"[PAUSE_RESUME_BUTTON] Init")
@@ -60,9 +65,11 @@ class PauseResumeButton(discord.ui.Button):
 
         await interaction.response.edit_message(embed=self.cog.player.build_player_embed(), view=PlayerView(self.cog))
 class LoopButton(discord.ui.Button):
-    def __init__(self, cog):
+    def __init__(self, cog:"Music"):
         self.cog = cog
-        super().__init__(emoji="🔁", style=discord.ButtonStyle.success if cog.state.loop else discord.ButtonStyle.gray)
+        emoji = cog.icons.loop()
+        style = discord.ButtonStyle.success if cog.state.loop else discord.ButtonStyle.gray
+        super().__init__(emoji=emoji, style=style, row=1)
 
     async def callback(self, interaction: Interaction):
         print(f"[LOOP_BUTTON] Init")
@@ -74,9 +81,11 @@ class LoopButton(discord.ui.Button):
 
 
 class ShuffleButton(discord.ui.Button):
-    def __init__(self, cog):
+    def __init__(self, cog:"Music"):
         self.cog = cog
-        super().__init__(emoji="🔀", style=discord.ButtonStyle.success if cog.state.shuffle else discord.ButtonStyle.gray)
+        emoji = cog.icons.shuffle()
+        style = discord.ButtonStyle.success if cog.state.shuffle else discord.ButtonStyle.gray
+        super().__init__(emoji=emoji, style=style, row=1)
 
     async def callback(self, interaction: Interaction):
         print(f"[SHUFFLE_BUTTON] Init")
@@ -89,11 +98,11 @@ class ShuffleButton(discord.ui.Button):
 
 
 class VolumeUpButton(discord.ui.Button):
-    def __init__(self, cog):
+    def __init__(self, cog:"Music"):
         self.cog = cog
-        # Show volume percentage as label
         vol_pct = int(cog.state.volume * 100)
-        super().__init__(emoji="🔊", label=f"{vol_pct}%", style=discord.ButtonStyle.secondary)
+        emoji = cog.icons.volume_up()
+        super().__init__(emoji=emoji, label=f"{vol_pct}%", style=discord.ButtonStyle.secondary, row=0)
 
     async def callback(self, interaction: Interaction):
         print(f"[VOLUME_UP_BUTTON] Init")
@@ -118,10 +127,11 @@ class VolumeUpButton(discord.ui.Button):
 
 
 class VolumeDownButton(discord.ui.Button):
-    def __init__(self, cog):
+    def __init__(self, cog:"Music"):
         self.cog = cog
         vol_pct = int(cog.state.volume * 100)
-        super().__init__(emoji="🔉", label=f"{vol_pct}%", style=discord.ButtonStyle.secondary)
+        emoji = cog.icons.volume_down()
+        super().__init__(emoji=emoji, label=f"{vol_pct}%", style=discord.ButtonStyle.secondary, row=0)
 
     async def callback(self, interaction: Interaction):
         print(f"[VOLUME_DOWN_BUTTON] Init")
@@ -146,7 +156,7 @@ class VolumeDownButton(discord.ui.Button):
 
 
 class RestartQueueButton(discord.ui.Button):
-    def __init__(self, cog, vc, build_embed, build_view):
+    def __init__(self, cog:"Music", vc, build_embed, build_view):
         self.cog = cog
         self.vc = vc
         self.build_embed = build_embed
@@ -174,7 +184,7 @@ class RestartQueueButton(discord.ui.Button):
 
 
 class LoadRandomPlaylistButton(discord.ui.Button):
-    def __init__(self, cog, vc, build_embed, build_view):
+    def __init__(self, cog:"Music", vc, build_embed, build_view):
         self.cog = cog
         self.vc = vc
         self.build_embed = build_embed
@@ -218,11 +228,12 @@ class LoadRandomPlaylistButton(discord.ui.Button):
 class AIRecommendationsButton(discord.ui.Button):
     """Botón para activar/desactivar recomendaciones de IA."""
 
-    def __init__(self, cog):
+    def __init__(self, cog:"Music"):
         self.cog = cog
         # Estilo: verde si está activado, gris si está desactivado
         style = discord.ButtonStyle.success if cog.state.generate_ai_recommendations else discord.ButtonStyle.gray
-        super().__init__(emoji="💡", label="IA", style=style)
+        emoji = cog.icons.recommendations()
+        super().__init__(emoji=emoji, label="IA", style=style, row=1)
 
     async def callback(self, interaction: Interaction):
         print(f"[AI_RECOMMENDATIONS_BUTTON] Init")
@@ -244,14 +255,14 @@ class AIRecommendationsButton(discord.ui.Button):
 class FavouriteButton(discord.ui.Button):
     """Toggle favourite for the current song."""
 
-    def __init__(self, cog):
+    def __init__(self, cog:"Music"):
         self.cog = cog
         current_song = cog.state.current_song
         is_fav = False
         if current_song and current_song.get("id"):
             is_fav = cog.favourite_repo.is_favourited(current_song.get("id", ""))
-        emoji = "❤️" if is_fav else "🤍"
-        super().__init__(emoji=emoji, style=discord.ButtonStyle.secondary)
+        emoji = cog.icons.favourite() if is_fav else cog.icons.no_favourite()
+        super().__init__(emoji=emoji, style=discord.ButtonStyle.secondary, row=1)
 
     async def callback(self, interaction: Interaction):
         print(f"[FAVOURITE_BUTTON] Init")
@@ -277,15 +288,15 @@ class FavouriteButton(discord.ui.Button):
 class DisconnectButton(discord.ui.Button):
     """Disconnect the bot from the voice channel without resetting the queue."""
 
-    def __init__(self, cog):
+    def __init__(self, cog:"Music"):
         self.cog = cog
-        super().__init__(emoji="🔌", style=discord.ButtonStyle.danger)
+        emoji = cog.icons.stop_player()
+        super().__init__(emoji=emoji, style=discord.ButtonStyle.danger, row=1)
 
     async def callback(self, interaction: Interaction):
         print(f"[DISCONNECT_BUTTON] Init")
         from ..app.validators import validate_vc
-        from ...messages import MSG_BOT_DISCONNECTED, MSG_BOT_REMOVED
-
+        from ..messages import MSG_BOT_DISCONNECTED, MSG_BOT_REMOVED
         valid, vc, error = validate_vc(interaction)
         if not valid:
             await interaction.response.send_message(error, ephemeral=True)

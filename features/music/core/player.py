@@ -259,6 +259,7 @@ class MusicPlayerService:
         # --- 14. Play ---
         print(f"[play_current] 🎵 Calling vc.play(), source={source}")
         vc.play(source, after=after)
+        self.state.is_paused = False
         print("[play_current] ✅ vc.play() called successfully")
 
     async def _after_play(self, vc: discord.VoiceClient, build_embed, build_view):
@@ -326,6 +327,7 @@ class MusicPlayerService:
             self.state.is_skipping = True
             self.move_index(+1)
             vc.stop()
+            self.state.is_paused = False
             # OPCIÓN 1: Llamar a play_current para reproducir la nueva canción
             if self.state.current_song:
                 print("[play_next] Calling play_current for new song")
@@ -351,6 +353,7 @@ class MusicPlayerService:
             self.state.is_skipping = True
             self.move_index(-1)
             vc.stop()
+            self.state.is_paused = False
             # OPCIÓN 1: Llamar a play_current para reproducir la nueva canción
             if self.state.current_song:
                 print("[play_prev] Calling play_current for new song")
@@ -369,9 +372,11 @@ class MusicPlayerService:
             return PauseResumeResult.UNAVAILABLE
         if vc.is_playing():
             vc.pause()
+            self.state.is_paused = True
             return PauseResumeResult.PAUSED
         if vc.is_paused():
             vc.resume()
+            self.state.is_paused = False
             return PauseResumeResult.RESUMED
         return PauseResumeResult.IDLE
 

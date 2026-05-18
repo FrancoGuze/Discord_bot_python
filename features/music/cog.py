@@ -4,6 +4,8 @@ import discord
 from discord import Interaction, app_commands
 from discord.ext import commands
 
+from shared.discord.icons import AppIcons
+
 from .core.player import MusicPlayerService
 from .domain.state import PlayerState
 from .infrastructure.repositories import PlaylistRepository
@@ -22,7 +24,7 @@ class Music(commands.Cog):
         self.favourite_repo = FavouriteRepository()
         self.player = MusicPlayerService(bot=bot, state=self.state, cog=self, lastfm_service=self.lastfm_service, vibe_repo=self.vibe_repo)
         self.repo = PlaylistRepository()
-        
+        self.icons = AppIcons(self.bot)
         # Estado de playlists en memoria
         playlists = self.repo.list_playlists()
         self.playlists_list: list[str] = [p["name"] for p in playlists]
@@ -32,7 +34,7 @@ class Music(commands.Cog):
     async def on_ready(self):
         print("Music cog is up!")
         print(f"Music cog commmands: {len(self.__cog_app_commands__)}")
-
+        await self.icons.load()
     async def add_move_bot(self, channel: discord.abc.Connectable, vc: discord.VoiceClient | None = None):
         print(f"[ADD_MOVE_BOT] Init")
         if not vc:

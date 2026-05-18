@@ -42,3 +42,4 @@ class PlayerState:
     user_vibes: dict[int, str] = field(default_factory=dict)
     # Track controls
     volume: float = 0.5
+    is_paused: bool = False
